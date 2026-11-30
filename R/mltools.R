@@ -190,6 +190,7 @@ add_keras_layer_dense = function(input_layer, layer, ...){
   if(!is.null(layer$dropout)){
     input_layer %<>% layer_dropout(rate = layer$dropout)
   }
+  return(input_layer)
 }
 
 # Internal Function

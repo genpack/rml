@@ -101,6 +101,12 @@
 # 2.2.3 (27 November 2026)  - Vignette 'rml-config-gallery': new section listing the R packages and Python modules it needs, with
 #                             install commands and a check of what is available.
 #
+# 2.2.4 (30 November 2026)  - New vignette 'rml-deep-learning': CLS.KERAS.DNN on one problem (scaling, architecture, training
+#                             history, custom layers), compared with CLS.XGBOOST, and the two combined by boosting and ensembling.
+#                             CLS.KERAS.DNN fixes: fitting with gradient transformers failed (integer target vs float output);
+#                             custom 'layers' without 'dropout' failed; learning rate passed as 'learning_rate' instead of the
+#                             deprecated 'lr'; keras progress bars and per-epoch messages follow config 'verbose'.
+#
 # Versioning: x.y.z - increase z for a minor change or bug fix, y for a major change, x when features or packages are added.
 
 # Description for Roxygen
