@@ -42,7 +42,9 @@ and the Python that reticulate uses must have tensorflow. `keras::is_keras_avail
 a bare reticulate call can bind the session to a different Python that has no tensorflow. Recent versions of the R package keras use the legacy
 Keras 2 API, which needs the Python package `tf_keras` next to tensorflow: either call
 `keras::py_require_legacy_keras()` at the start of the session, or install it into your own Python
-(`pip install tf_keras` with the same version as tensorflow). `vignette("rml-troubleshooting")` lists
+(`pip install tf_keras` with the same version as tensorflow). TensorFlow publishes no build for Windows
+on ARM: on such a machine use the x64 build of R with an x64 Python, or run R under WSL.
+`vignette("rml-troubleshooting")` lists
 the usual problems. This vignette was built with:
 
 ```{r packages}
@@ -100,11 +102,13 @@ report the validation loss, so the network learns from the other 80%.
 dnn_default = CLS.KERAS.DNN(name = 'dnn_default')
 dnn_default$fit(Xtr, ytr)
 round(score(dnn_default), 4)
+summary(dnn_default$predict(Xte)[[1]])
 ```
 
 That is no better than a coin. `income` is in the tens of thousands while the other columns are
-around 1, so it swamps the first layer and the output saturates: almost every prediction is 0 or 1,
-hence the huge log loss. On top of that, 5 epochs at a small learning rate are far too few to train even
+around 1, so it swamps the first layer and the output saturates: every test prediction is exactly 1.
+A model that gives every row the same score cannot rank them, so its Gini is exactly 0, and the
+confident wrong answers on the rows with `y = 0` make the log loss huge. On top of that, 5 epochs at a small learning rate are far too few to train even
 a small network.
 
 ## Scaling the inputs
