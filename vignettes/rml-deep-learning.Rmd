@@ -14,8 +14,8 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE)
 has_xgboost = requireNamespace("xgboost", quietly = TRUE)
 has_keras   = requireNamespace("keras", quietly = TRUE) && requireNamespace("tensorflow", quietly = TRUE) &&
-              isTRUE(try(reticulate::py_module_available("tensorflow"), silent = TRUE))
-run = has_xgboost && has_keras   # inline numbers below are only computed when the chunks run
+              isTRUE(try(keras::is_keras_available(), silent = TRUE))
+run = has_xgboost && has_keras
 knitr::opts_chunk$set(eval = run)
 ```
 
@@ -36,8 +36,10 @@ boosted by xgboost, xgboost boosted by a network, and an ensemble.
 ## Setting up
 
 keras runs in Python through reticulate. The R packages `keras` and `tensorflow` must be installed,
-and the Python that reticulate uses must have tensorflow. `reticulate::py_module_available("tensorflow")` returns
-`TRUE` once Python is set up with tensorflow. Recent versions of the R package keras use the legacy
+and the Python that reticulate uses must have tensorflow. `keras::is_keras_available()` returns
+`TRUE` once Python is set up with tensorflow. Check with keras rather than with
+`reticulate::py_module_available()`: keras looks for its own Python environment (`r-tensorflow`), while
+a bare reticulate call can bind the session to a different Python that has no tensorflow. Recent versions of the R package keras use the legacy
 Keras 2 API, which needs the Python package `tf_keras` next to tensorflow: either call
 `keras::py_require_legacy_keras()` at the start of the session, or install it into your own Python
 (`pip install tf_keras` with the same version as tensorflow). `vignette("rml-troubleshooting")` lists
@@ -161,8 +163,8 @@ lines(unlist(h$val_loss), col = '#e07b00', lwd = 2)
 legend('topright', c('training rows', 'validation rows (last 20%)'), col = c('#2a6fdb', '#e07b00'), lwd = 2, bty = 'n')
 ```
 
-The lowest validation loss is reached at epoch `r if(run) which.min(unlist(h$val_loss)) else "?"` of
-`r if(run) length(h$val_loss) else "?"`. When the validation loss stops falling while the training loss keeps
+The lowest validation loss is reached at epoch `r if(exists('h')) which.min(unlist(h$val_loss)) else "(not run)"` of
+`r if(exists('h')) length(h$val_loss) else "(not run)"`. When the validation loss stops falling while the training loss keeps
 falling, the network has started to learn the noise of the training rows: train for fewer epochs, or
 add dropout or a weight penalty. A `callback` (a function of `epoch` and `logs` called after every
 epoch) can watch the validation loss while the network trains.
@@ -210,9 +212,9 @@ comparison = rbind(comparison, oracle = c(oracle, NA))
 round(comparison, 4)
 ```
 
-Scaling and tuning took the network from a Gini of `r if(run) round(comparison['dnn_default', 'gini'], 2) else "?"` to
-`r if(run) round(comparison['dnn', 'gini'], 2) else "?"`. On these 8000 noisy rows xgboost is still a little ahead
-(`r if(run) round(comparison['xgb', 'gini'], 2) else "?"`), and it trains in a fraction of the time. (The first network's
+Scaling and tuning took the network from a Gini of `r if(exists('comparison')) round(comparison['dnn_default', 'gini'], 2) else "(not run)"` to
+`r if(exists('comparison')) round(comparison['dnn', 'gini'], 2) else "(not run)"`. On these 8000 noisy rows xgboost is still a little ahead
+(`r if(exists('comparison')) round(comparison['xgb', 'gini'], 2) else "(not run)"`), and it trains in a fraction of the time. (The first network's
 time also includes starting tensorflow.) The two models make different errors, though. Splitting the
 test rows by the size of the smooth part of the true log-odds shows where:
 

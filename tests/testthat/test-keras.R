@@ -1,6 +1,6 @@
 has_keras = function(){
   requireNamespace('keras', quietly = TRUE) && requireNamespace('tensorflow', quietly = TRUE) &&
-    isTRUE(try(reticulate::py_module_available("tensorflow"), silent = TRUE))
+    isTRUE(try(keras::is_keras_available(), silent = TRUE))
 }
 
 test_that("CLS.KERAS.DNN trains on scaled inputs and predicts probabilities", {
