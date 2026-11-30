@@ -216,9 +216,9 @@ comparison = rbind(comparison, oracle = c(oracle, NA))
 round(comparison, 4)
 ```
 
-Scaling and tuning took the network from a Gini of `r if(exists('comparison')) round(comparison['dnn_default', 'gini'], 2) else "(not run)"` to
-`r if(exists('comparison')) round(comparison['dnn', 'gini'], 2) else "(not run)"`. On these 8000 noisy rows xgboost is still a little ahead
-(`r if(exists('comparison')) round(comparison['xgb', 'gini'], 2) else "(not run)"`), and it trains in a fraction of the time. (The first network's
+Scaling and tuning took the network from a Gini of `r if(exists('comparison')) sprintf('%.2f', comparison['dnn_default', 'gini']) else "(not run)"` to
+`r if(exists('comparison')) sprintf('%.2f', comparison['dnn', 'gini']) else "(not run)"`. On these 8000 noisy rows xgboost is still a little ahead
+(`r if(exists('comparison')) sprintf('%.2f', comparison['xgb', 'gini']) else "(not run)"`), and it trains in a fraction of the time. (The first network's
 time also includes starting tensorflow.) The two models make different errors, though. Splitting the
 test rows by the size of the smooth part of the true log-odds shows where:
 
