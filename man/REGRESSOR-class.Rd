@@ -21,13 +21,30 @@ Arguments specific to this class (see \code{\link{MODEL-class}} for arguments sh
 }
 }
 
+\section{Plotters}{
+
+Every regressor inherits these methods. Charts are interactive plotly widgets when plotly is installed, otherwise
+base graphics (argument \code{plotter}, see \code{\link{rml_charts}}):
+\describe{
+  \item{\code{plot.actual_vs_predicted(X, y)}}{Scatter of actual against predicted values with the diagonal.}
+  \item{\code{plot.residuals(X, y, against = NULL)}}{Residuals against the prediction, or against column \code{against} of \code{X}, with a trend line.}
+  \item{\code{plot.residual_distribution(X, y, kind = 'histogram')}}{Histogram or density of the residuals, with the normal curve.}
+  \item{\code{plot.variance_explained(X, y, kind = 'pie')}}{Share of the variance of \code{y} explained by each boosting stage (base models, then this model) and the share left unexplained, as a ring (\code{'pie'}) or a 100\% bar.}
+  \item{\code{plot.stages(X, y, metric)}}{Score after each boosting stage.}
+  \item{\code{plot.learning_curve(X, y, metric, X_train, y_train)}}{Score against the number of trees (\code{REG.XGBOOST}, \code{REG.RANGER.RF}).}
+}
+Helpers behind them: \code{prediction_frame(X, y)} (actual, predicted, residual), \code{info.stages(X)} (predictions
+after each stage) and \code{info.variance_explained(X, y)}.
+}
+
 \examples{
 X = data.frame(a = rnorm(200), b = runif(200))
 y = 2*X$a + sin(4*X$b) + rnorm(200, sd = 0.1)
 m = REG.STATS.LNR(name = 'lm')
 m$fit(X, y)
 m$performance(X, y, metrics = c('mae', 'rmse'))
+m$plot.residuals(X, y, plotter = 'base')
 }
 \seealso{
-\code{\link{MODEL-class}}
+\code{\link{MODEL-class}}, \code{\link{plot_metrics}}
 }

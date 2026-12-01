@@ -111,6 +111,16 @@
 #                             New vignettes 'rml-regression' (11: comparing regressors) and 'rml-regression-boosting'
 #                             (12: boosting regressors with gradient transformers). New tests in test-regressors.R.
 #
+# 2.4.0 (01 December 2026)  - Charts. New plotter methods: MODEL$plot.importance(); REGRESSOR$plot.actual_vs_predicted(),
+#                             plot.residuals(), plot.residual_distribution(), plot.variance_explained() (share of the
+#                             variance explained by each boosting stage), plot.stages() and plot.learning_curve()
+#                             (REG.XGBOOST, REG.RANGER.RF), with helpers prediction_frame(), info.stages() and
+#                             info.variance_explained(). New functions comparing models: plot_metrics(),
+#                             plot_variance_explained(), plot_residual_distributions(), plot_metric_vs_time() and
+#                             plot_importance(). Chart layer charts.R (chart_bar, chart_scatter, chart_lines, chart_pie,
+#                             chart_distribution, chart_heatmap): plotly when installed, base graphics otherwise
+#                             (option rml.plotter). Regression vignettes 11 and 12 rebuilt around these charts.
+#
 # Versioning: x.y.z - increase z for a minor change or bug fix, y for a major change, x when features or packages are added.
 
 # Description for Roxygen

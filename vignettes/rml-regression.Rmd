@@ -15,6 +15,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning 
 has = function(p) requireNamespace(p, quietly = TRUE)
 pkgs = c('xgboost', 'rpart', 'e1071', 'glmnet', 'ranger')
 run  = all(vapply(pkgs, has, logical(1)))
+has_plotly = has('plotly')
 has_pyxgb = run && has('reticulate') && isTRUE(try(reticulate::py_module_available('xgboost'), silent = TRUE))
 knitr::opts_chunk$set(eval = run)
 ```
@@ -33,7 +34,8 @@ boost each other through `gradient_transformers` (see
 
 This vignette trains every regressor on one problem, compares them, and shows the settings that matter
 for each one. It then improves a linear model with feature transformers, models a skewed target on the
-log scale, and writes a new regressor class in a few lines.
+log scale, and writes a new regressor class in a few lines. Every result is also shown in a chart,
+drawn by plotter methods that all regressors inherit.
 
 ## The regressors
 
@@ -83,6 +85,40 @@ Xte = X[-train, ]; yte = y[-train]
 c(rows_train = length(ytr), rows_test = length(yte), sd_y = round(sd(y), 2))
 ```
 
+The share of the variance of `y` that each part of the signal is responsible for (the parts are
+nearly independent, so their variances add up):
+
+```{r data-parts}
+parts = c(linear = var(2*X$x1 - 1.5*X$x2), curve = var(3*sin(2*X$x3)), interaction = var(1.5*X$x1*X$x4),
+          thresholds = var(2.5*(X$age > 60) + 1.5*(X$x5 > 0.7)), noise = 0.5^2)
+chart_pie(parts/sum(parts), title = 'Where the variance of y comes from')
+```
+
+A model that only finds the linear part can explain about half of the variance. Explaining more needs
+the curve, the interaction and the thresholds.
+
+## Charts
+
+rml draws its charts with plotly when it is installed: they are interactive (hover a point or a bar to
+read its values, drag to zoom, double-click to reset). Without plotly the same charts are drawn with
+base graphics; `options(rml.plotter = 'base')` asks for them explicitly. Every regressor has these
+plotter methods:
+
+| Method | Chart |
+| --- | --- |
+| `plot.actual_vs_predicted(X, y)` | Actual against predicted values, with the diagonal |
+| `plot.residuals(X, y, against)` | Residuals against the prediction or against a column, with a trend line |
+| `plot.residual_distribution(X, y, kind)` | Histogram or density of the residuals, with the normal curve |
+| `plot.variance_explained(X, y, kind)` | Share of the variance explained, split by boosting stage |
+| `plot.stages(X, y, metric)` | Score after each boosting stage |
+| `plot.learning_curve(X, y, metric, X_train, y_train)` | Score against the number of trees (`REG.XGBOOST`, `REG.RANGER.RF`) |
+| `plot.importance()` | Feature importance (every rml model) |
+
+and these functions compare several models on the same rows: `plot_metrics()`,
+`plot_variance_explained()`, `plot_residual_distributions()`, `plot_metric_vs_time()` and
+`plot_importance()`. The building blocks (`chart_bar()`, `chart_scatter()`, `chart_pie()`, ...) are
+exported too, for charts of your own like the one above.
+
 ## Scoring a regressor
 
 `performance(X, y, metrics)` predicts `X` and compares the prediction with `y` using
@@ -122,7 +158,18 @@ summary(lm_model$objects$model)$coefficients %>% round(3)
 ```
 
 The linear model finds the linear part and the average effect of the thresholds, but it cannot bend
-for the sine in `x3` or for the interaction.
+for the sine in `x3` or for the interaction. Its predictions spread widely around the diagonal:
+
+```{r lm-avp}
+lm_model$plot.actual_vs_predicted(Xte, yte)
+```
+
+The residuals against `x3` show what is missing: the sine is left in them, and the trend line traces
+it.
+
+```{r lm-residuals}
+lm_model$plot.residuals(Xte, yte, against = 'x3')
+```
 
 ## Elastic net
 
@@ -137,6 +184,7 @@ lasso = REG.GLMNET.ENET(name = 'lasso', lambda_rule = 'lambda.1se')
 lasso$fit(Xtr, ytr)
 round(score(lasso), 3)
 round(lasso$objects$coefficients, 3)
+lasso$plot.importance()
 ```
 
 The lasso drops the noise columns `z1`, `z2`, `z3`, and `x4`, which only matters through the
@@ -155,7 +203,10 @@ prediction is a step function.
 tree = REG.RPART.DT(name = 'tree', max_depth = 6, min_leaf = 20)
 tree$fit(Xtr, ytr)
 round(score(tree), 3)
+tree$plot.actual_vs_predicted(Xte, yte)
 ```
+
+The predictions fall on a few vertical stripes: one per leaf of the tree.
 
 ## Random forest
 
@@ -169,6 +220,16 @@ rf$fit(Xtr, ytr)
 round(score(rf), 3)
 ```
 
+Adding trees to a forest never hurts, it only stops helping. The learning curve shows the test error of
+the forest made of its first k trees, for every k, and the same on the training rows:
+
+```{r rf-curve}
+rf$plot.learning_curve(Xte, yte, X_train = Xtr, y_train = ytr)
+```
+
+The error flattens out after about 50 trees. The training error is far below the test error, because
+deep trees memorise their rows; that is normal for a forest, and only the test curve says how good it is.
+
 ## Support vector regression
 
 `REG.E1071.SVM` fits `e1071::svm` with `type = 'eps-regression'`: errors smaller than `epsilon` cost
@@ -180,7 +241,11 @@ grows faster than the number of rows, so it suits data sets of up to some tens o
 svm = REG.E1071.SVM(name = 'svm', cost = 4, epsilon = 0.2)
 svm$fit(Xtr, ytr)
 round(score(svm), 3)
+svm$plot.residual_distribution(Xte, yte)
 ```
+
+The residuals of the SVM are centred on 0 and close to normal, with somewhat heavier tails than the
+normal curve.
 
 ## XGBoost
 
@@ -193,6 +258,16 @@ xgb = REG.XGBOOST(name = 'xgb', nrounds = 400, max_depth = 4, eta = 0.05, subsam
 xgb$fit(Xtr, ytr)
 round(score(xgb), 3)
 ```
+
+Unlike a forest, boosting can overfit: each tree corrects the errors of the ones before it, including
+the noise of the training rows. The learning curve shows where the test error stops falling:
+
+```{r xgb-curve}
+xgb$plot.learning_curve(Xte, yte, X_train = Xtr, y_train = ytr)
+```
+
+The test error is still falling slowly at 400 rounds, while the training error keeps going down faster.
+With a smaller learning rate (`eta`) the curves fall more slowly and the test curve stays low for longer.
 
 The same algorithm runs from Python with `REG.SKLEARN.XGB`, which wraps `xgboost.XGBRegressor`. It
 needs Python with the `xgboost` module, reachable through reticulate (see
@@ -214,27 +289,43 @@ results = rbind(results, cbind(reference, fit_seconds = NA))
 round(results[order(results[, 'mae'], decreasing = TRUE), ], 3)
 ```
 
-```{r compare-chart, fig.height = 3.5}
-r = results[order(results[, 'mae']), ]
-par(mar = c(4, 8, 1, 1))
-barplot(rev(r[, 'mae']), horiz = TRUE, las = 1, col = '#4c72b0', border = NA, xlim = c(0, 3.5),
-        xlab = 'Test MAE (lower is better)')
+```{r compare-chart}
+references = list(training_mean = rep(mean(ytr), length(yte)), true_signal = signal[-train])
+plot_metrics(models, Xte, yte, metrics = c('mae', 'rmse'), predictions = references,
+             title = 'Test error of each model (lower is better)')
+```
+
+R-squared is the share of the variance of `y` a model explains. As 100% bars, the grey part is what is
+left unexplained; the noise alone leaves about 2%:
+
+```{r compare-variance}
+plot_variance_explained(models, Xte, yte, predictions = list(true_signal = signal[-train]))
 ```
 
 The ensembles of trees and the SVM beat the linear models by a wide margin, and xgboost comes
 closest to the noise floor set by the true signal. The single tree is the weakest of the non-linear
 models: its steps are too coarse for the smooth parts of the signal.
 
+Accuracy is not the only cost. Each model as a point, test error against the seconds it took to fit:
+
+```{r compare-time}
+plot_metric_vs_time(models, Xte, yte, metric = 'mae')
+```
+
 ### Where each model makes its errors
 
-Plotting the test residuals against `x3` shows what the linear model misses: the sine is left in its
-residuals. xgboost removes most of it.
+The distributions of the residuals show the same ranking in more detail: the better the model, the
+narrower and taller its curve.
 
-```{r residuals, fig.height = 3.5}
-res = function(m) yte - m$predict(Xte)[[1]]
-par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
-plot(Xte$x3, res(lm_model), pch = 16, cex = 0.4, col = '#4c72b088', main = 'lm', xlab = 'x3', ylab = 'residual', ylim = c(-6, 6))
-plot(Xte$x3, res(xgb), pch = 16, cex = 0.4, col = '#dd845288', main = 'xgb', xlab = 'x3', ylab = 'residual', ylim = c(-6, 6))
+```{r residual-densities}
+plot_residual_distributions(models[c('lm', 'tree', 'svm', 'xgb')], Xte, yte)
+```
+
+Against `x3`, the residuals of xgboost have lost the sine that the linear model left behind (compare
+with the chart of `lm` above):
+
+```{r xgb-residuals}
+xgb$plot.residuals(Xte, yte, against = 'x3')
 ```
 
 ### Feature importance
@@ -245,11 +336,7 @@ variance reduction for the trees and the forest, gain for xgboost; the SVM has n
 ranking rather than the values. Scaled to a maximum of 1:
 
 ```{r importance}
-imp = sapply(list(lm = lm_model, lasso = lasso, tree = tree, rf = rf, xgb = xgb), function(m){
-  v = setNames(m$objects$features$importance, m$objects$features$fname)[colnames(X)]
-  round(v/max(v, na.rm = TRUE), 2)
-})
-imp
+plot_importance(list(lm = lm_model, lasso = lasso, tree = tree, rf = rf, xgb = xgb), features = colnames(X))
 ```
 
 All models agree that `x1` is the most important column and that `z1`, `z2` and `z3` do not matter.
@@ -274,6 +361,7 @@ lm_rich = REG.STATS.LNR(name = 'lm_rich', transformers = list(
   FNT.RML.POLY(name = 'x3_powers', features.include = 'x3', n_terms = 5)))
 lm_rich$fit(Xtr_c, ytr)
 round(unlist(lm_rich$performance(Xte_c, yte, metrics = metrics)), 3)
+lm_rich$plot.actual_vs_predicted(Xte_c, yte)
 ```
 
 With the right features, the linear model is far better than with the raw columns. It is also easy to
@@ -296,7 +384,12 @@ lm_amount$fit(Xtr, amount[train])
 lm_log_amount$fit(Xtr, amount[train])
 rbind(raw_scale = unlist(lm_amount$performance(Xte, amount[-train], metrics = c('mae', 'medae', 'mape'))),
       log_scale = unlist(lm_log_amount$performance(Xte, amount[-train], metrics = c('mae', 'medae', 'mape')))) %>% round(3)
+plot_residual_distributions(list(raw_scale = lm_amount, log_scale = lm_log_amount), Xte, amount[-train],
+                            title = 'Residuals of the amount, fitted on the raw and on the log scale')
 ```
+
+On the raw scale the residuals are skewed: the model overestimates most small amounts to get closer to the
+few large ones. On the log scale most residuals are close to 0.
 
 Both functions can be given as a function or its name. Extra arguments go in
 `yin_transformer_arguments` and `yout_transformer_arguments`, as a single value (passed as the second
@@ -312,8 +405,13 @@ each split on its held-out part. The number and size of the splits are set by `c
 
 ```{r cv}
 cv = REG.XGBOOST(name = 'xgb_cv', nrounds = 400, max_depth = 4, eta = 0.05, subsample = 0.8)
-unlist(cv$performance.cv(Xtr, ytr)) %>% round(3)
+cv_mae = unlist(cv$performance.cv(Xtr, ytr))
+round(cv_mae, 3)
+chart_bar(data.frame(category = paste('split', seq_along(cv_mae)), value = cv_mae),
+          title = sprintf('MAE on each held-out split (mean %.3f, sd %.3f)', mean(cv_mae), sd(cv_mae)), xlab = 'mae')
 ```
+
+The spread across the splits tells how much a single test score can be trusted.
 
 ## Writing your own regressor
 
@@ -345,10 +443,12 @@ REG.MY.KNN = setRefClass('REG.MY.KNN', contains = 'REGRESSOR', methods = list(
 knn = REG.MY.KNN(name = 'knn', k = 15, features.include = c('x1', 'x2', 'x3', 'x4', 'x5', 'age'))
 knn$fit(Xtr, ytr)
 round(score(knn), 3)
+knn$plot.residuals(Xte, yte)
 ```
 
-The new class can now be a transformer or a gradient transformer of any other rml model, and other
-models can boost it.
+The trend line rises: an average of neighbours pulls every prediction towards the mean of its
+neighbourhood, so k-NN underestimates large values and overestimates small ones. The new class has all the plotters of a regressor without any extra code, and it can be a transformer
+or a gradient transformer of any other rml model; other models can boost it.
 
 ## Things to know
 

@@ -79,6 +79,19 @@ all.equal(lm_xgb$predict(Xte)[[1]], g + f, check.attributes = FALSE)
 `lm_base` was fitted because it was not fitted yet. A gradient transformer that is already fitted is used
 as it is; that matters later in this vignette.
 
+Because the prediction is a sum of stages, the variance of `y` that the model explains can be split
+between them: the R-squared of the base model alone, then the R-squared that each booster adds. Every
+regressor draws this split with `plot.variance_explained()`:
+
+```{r mechanics-variance}
+lm_xgb$plot.variance_explained(Xte, yte)
+```
+
+The linear model explains a little over half of the variance, xgboost adds about a third, and the
+rest is left unexplained. Other charts used in this vignette: `plot.stages()` (score after each stage),
+`plot.learning_curve()` (score against the number of trees, base model included) and, for several
+models, `plot_metrics()` and `plot_variance_explained()` (see `vignette("rml-regression")` for the full list).
+
 ## A linear model boosted by xgboost
 
 The idea is to let each algorithm do what it does best: the linear model takes the linear part, and
@@ -100,15 +113,12 @@ colnames(compare_rounds) = paste(rounds, 'trees')
 round(compare_rounds, 3)
 ```
 
-```{r rounds-chart, fig.height = 3.5}
-cols = c('#4c72b0', '#dd8452', '#55a868')
-par(mar = c(4, 4, 1, 1))
-matplot(rounds, t(compare_rounds), type = 'b', pch = 16, lty = 1, col = cols, log = 'x',
-        xlab = 'number of trees', ylab = 'test MAE', xaxt = 'n')
-axis(1, at = rounds)
-abline(h = 0.402, lty = 2, col = 'grey50')   # MAE of the true signal
-legend('topright', legend = c('xgboost alone', 'lm boosted by xgboost', 'lm with x1*x4 boosted by xgboost'),
-       col = cols, lty = 1, pch = 16, bty = 'n')
+```{r rounds-chart}
+curves = data.frame(x = rep(rounds, each = 3), y = as.numeric(compare_rounds),
+                    group = rep(c('xgboost alone', 'lm boosted by xgboost', 'lm with x1*x4 boosted by xgboost'), length(rounds)))
+chart_lines(curves, title = 'Test MAE against the number of trees', xlab = 'number of trees (log scale)',
+            ylab = 'test MAE', log_x = TRUE, markers = TRUE,
+            hline = c(`true signal` = mean(abs(yte - signal[-train]))))
 ```
 
 The plain linear model (orange) helps only when xgboost has very few trees; with 50 to 200 trees it makes
@@ -130,6 +140,15 @@ lm_int_xgb = REG.XGBOOST(name = 'lm_int_xgb', nrounds = 150, max_depth = 3, eta 
                          gradient_transformers = list(lm_int))
 lm_int_xgb$fit(Xtr, ytr)
 round(rbind(lm_int = score(lm_int), lm_int_boosted_by_xgb = score(lm_int_xgb)), 3)
+lm_int_xgb$plot.variance_explained(Xte, yte)
+```
+
+With the interaction, the linear model explains about 70% of the variance on its own, and xgboost
+almost all of the rest. The learning curve of the pair starts close to the error of the linear model
+(after one tree) and reaches its best test error after about 100 trees:
+
+```{r lm-int-curve}
+lm_int_xgb$plot.learning_curve(Xte, yte, X_train = Xtr, y_train = ytr)
 ```
 
 ## The order matters
@@ -145,12 +164,15 @@ xgb_lm_int$fit(Xtr, ytr)
 order_table = rbind(lm_int = score(lm_int), xgb = score(xgb_base),
                     lm_int_boosted_by_xgb = score(lm_int_xgb), xgb_boosted_by_lm_int = score(xgb_lm_int))
 round(order_table, 3)
+plot_variance_explained(list(lm_int_boosted_by_xgb = lm_int_xgb, xgb_boosted_by_lm_int = xgb_lm_int,
+                             xgb = xgb_base, lm_int = lm_int), Xte, yte)
 ```
 
 A linear correction can only fix errors that are linear in its features. xgboost leaves some of those
 (the part of the interaction it has not found yet), so the linear model improves it, but it cannot touch
 the sine and the thresholds that xgboost fits only roughly, and it ends well behind the reverse order.
-The rigid model makes the better base, and the flexible model the better booster.
+The bars show it: as a booster, the linear model adds only a few percent on top of xgboost. The rigid
+model makes the better base, and the flexible model the better booster.
 
 ## A chain of three algorithms
 
@@ -167,17 +189,25 @@ chain = rbind(`1. lm` = score(lm_1), `2. lm > xgb` = score(xgb_2), `3. lm > xgb 
 round(chain, 3)
 ```
 
-Each stage is a complete model, so the score after every stage comes for free. The SVM removes much
-of what the trees left. A radial kernel sees all columns at once, so unlike a tree it does not need a
-helpful first split to pick up the interaction. The residuals of the test rows against `x3` show what each stage removed:
+Each stage is a complete model, so the score after every stage comes for free:
 
-```{r chain-residuals, fig.height = 3}
-res = function(m) yte - m$predict(Xte)[[1]]
-par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
-for(m in list(lm_1, xgb_2, svm_3)){
-  plot(Xte$x3, res(m), pch = 16, cex = 0.3, col = '#4c72b066', main = m$name, xlab = 'x3', ylab = 'residual', ylim = c(-6, 6))
-  abline(h = 0, col = 'grey40')
-}
+```{r chain-stages}
+svm_3$plot.stages(Xte, yte, metric = 'mae')
+```
+
+The SVM removes much of what the trees left. A radial kernel sees all columns at once, so unlike a tree
+it does not need a helpful first split to pick up the interaction. The share of the variance each stage
+explains:
+
+```{r chain-variance}
+svm_3$plot.variance_explained(Xte, yte)
+```
+
+and the residuals of the test rows narrow at every stage:
+
+```{r chain-residuals}
+plot_residual_distributions(list(`1. lm` = lm_1, `2. lm > xgb` = xgb_2, `3. lm > xgb > svm` = svm_3), Xte, yte,
+                            title = 'Residuals after each stage of the chain')
 ```
 
 ## When the base model fits the training rows too well
@@ -196,6 +226,12 @@ c(rf_residual_sd_train = sd(ytr - rf_base$predict(Xtr)[[1]]),
 round(rbind(rf = score(rf_base), rf_boosted_by_xgb = score(rf_xgb)), 3)
 ```
 
+The learning curve of the forest shows the gap between the two:
+
+```{r overfit-curve}
+rf_base$plot.learning_curve(Xte, yte, X_train = Xtr, y_train = ytr)
+```
+
 The forest's residuals on the training rows are about a third of its residuals on the test rows.
 xgboost still improves the forest, but it learns from residuals that understate the forest's errors, and
 the pair ends behind xgboost on its own. There are two remedies:
@@ -212,6 +248,9 @@ rf_first$fit(Xtr[half, ], ytr[half])                  # base model fitted on hal
 rf_xgb_2  = REG.XGBOOST(name = 'rf_xgb_2', nrounds = 150, max_depth = 3, eta = 0.1, gradient_transformers = list(rf_first))
 rf_xgb_2$fit(Xtr[-half, ], ytr[-half])                # booster fitted on the other half
 round(rbind(rf_on_half = score(rf_first), rf_on_half_boosted_by_xgb = score(rf_xgb_2)), 3)
+plot_metrics(list(rf = rf_base, `rf boosted by xgb (same rows)` = rf_xgb, `rf on half` = rf_first,
+                  `rf on half boosted by xgb (other half)` = rf_xgb_2, `xgb alone` = xgb_base),
+             Xte, yte, metrics = c('mae', 'rmse'))
 ```
 
 The forest trained on half the rows is weaker on its own, but the pair is much better than before,
@@ -237,7 +276,10 @@ base_scores = t(sapply(mean_xgb$gradient_transformers, score))
 rownames(base_scores) = sapply(mean_xgb$gradient_transformers, function(m) m$name)
 average = unlist(correlation(rowMeans(sapply(mean_xgb$gradient_transformers, function(m) m$predict(Xte)[[1]])), yte, metrics = metrics))
 round(rbind(base_scores, average_of_the_three = average, average_boosted_by_xgb = score(mean_xgb)), 3)
+mean_xgb$plot.variance_explained(Xte, yte)
 ```
+
+The combination of the three counts as one stage, and xgboost is the second.
 
 The weak linear model pulls the plain average of the three below the SVM on its own, and xgboost,
 boosting the average, takes it well past the SVM. The aggregator decides how much each base model counts:
@@ -247,14 +289,21 @@ aggregators = list(
   median   = median,
   weighted = function(v) sum(c(0.1, 0.5, 0.4)*v),   # weights of lm, svm and rf
   best     = function(v) v[2])                       # the svm only
-agg_scores = t(sapply(names(aggregators), function(a){
+agg_models = lapply(names(aggregators), function(a){
   m = REG.XGBOOST(name = paste0(a, '_xgb'), nrounds = 100, max_depth = 3, eta = 0.05,
                   gradient_transformers = bases(), gradient_transformers_aggregator = aggregators[[a]])
   m$fit(Xtr, ytr)
-  score(m)
-}))
-round(rbind(mean = score(mean_xgb), agg_scores), 3)
+  m
+})
+names(agg_models) = names(aggregators)
+agg_models = c(list(mean = mean_xgb), agg_models)
+plot_metrics(agg_models, Xte, yte, metrics = c('mae', 'rmse'), title = 'Aggregators of the three base models, each boosted by xgboost')
+plot_variance_explained(agg_models, Xte, yte)
 ```
+
+The weighted sum, which gives the weak linear model little weight, is the best base here. The 100% bars
+show where the difference comes from: with the right weights, the base models explain more of the
+variance before xgboost starts.
 
 A weighted sum can also be fitted rather than chosen: a linear regression with the base models as its
 **transformers** (not gradient transformers) learns the weights from the data. That is stacking, shown
@@ -276,6 +325,7 @@ off_xgb = REG.XGBOOST(name = 'baseline_xgb', nrounds = 150, max_depth = 3, eta =
 off_xgb$fit(X_off[train, ], ytr)
 c(baseline_alone = unlist(correlation(X_off$baseline[-train], yte, metrics = 'mae')),
   baseline_boosted_by_xgb = unlist(off_xgb$performance(X_off[-train, ], yte, metrics = 'mae'))) %>% round(3)
+off_xgb$plot.variance_explained(X_off[-train, ], yte)
 ```
 
 ## Base and booster on different features
@@ -296,6 +346,7 @@ tree_part = REG.XGBOOST(name = 'tree_part', nrounds = 150, max_depth = 3, eta = 
 tree_part$fit(Xtr, ytr)
 round(rbind(linear_part = score(linear_part), linear_part_boosted_by_tree_part = score(tree_part)), 3)
 round(coef(linear_part$objects$model), 2)
+tree_part$plot.variance_explained(Xte, yte)
 ```
 
 The coefficient of the `x1_X_x4` feature is the 1.5 of the true signal, and those of `x1` and `x2` are
@@ -357,7 +408,15 @@ summary_table = rbind(
   `linear part + tree part` = score(tree_part),
   `true signal` = unlist(correlation(signal[-train], yte, metrics = metrics)))
 round(summary_table[order(summary_table[, 'mae'], decreasing = TRUE), ], 3)
+final = list(`lm` = lm_1, `xgb` = xgb_base, `lm > xgb` = xgb_2, `lm > xgb > svm` = svm_3,
+             `mean(lm, svm, rf) > xgb` = mean_xgb, `lm with x1*x4 > xgb` = lm_int_xgb, `linear part > tree part` = tree_part)
+plot_metrics(final, Xte, yte, metrics = c('mae', 'rmse'), predictions = list(`true signal` = signal[-train]))
+plot_variance_explained(final, Xte, yte, predictions = list(`true signal` = signal[-train]))
 ```
+
+In the last chart, each colour is a boosting stage, labelled with the model that adds it. The best
+networks are those whose first stage takes a clean part of the signal, such as the linear part with its
+interaction, and leave the rest to a flexible booster.
 
 ## Things to know
 

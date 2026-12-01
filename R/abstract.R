@@ -49,6 +49,7 @@ library(magrittr)
 #'   \item{\code{info.features()}, \code{info.model()}, \code{info.transformers()}, \code{info.edge_list()}}{Information about the features and the network of models.}
 #'   \item{\code{info.network()}}{\code{list(nodes, links)} of the model network: transformers feed their parent, gradient transformers are boosted by it.}
 #'   \item{\code{from_config(config, root = NULL)}}{Sets the model's parameters, transformers and gradient transformers from a yaml or json file, yaml or json text, or a list, and returns the model. See \code{\link{model_from_config}} for the format.}
+#'   \item{\code{plot.importance(top = 20, plotter)}}{Bar chart of the feature importance of a fitted model. Regressors have more plotters, see \code{\link{REGRESSOR-class}}.}
 #'   \item{\code{plot.network(plotter, legend)}}{Draws the network: \code{'DiagrammeR'} (default; Graphviz layout, boxes fitted to labels, hover a node for details), \code{'visNetwork'} (interactive, through rvis if installed, otherwise visNetwork) or \code{'igraph'} (static). Falls back to the next installed package.}
 #'   \item{\code{model.save(path)}, \code{model.load(path)}}{Save or load native model files; use \code{\link{model_save}} and \code{\link{model_load}}.}
 #'   \item{\code{supports_gradient_transformers()}}{TRUE if training uses the output of gradient transformers.}
@@ -829,6 +830,17 @@ MODEL = setRefClass('MODEL',
     # plotter = 'igraph': static plot with base graphics, laid out with package igraph.
     # If the chosen package is not installed, the next available one in this order is used.
     # Arguments in ... are passed to DiagrammeR::grViz, rvis (as config) or visNetwork::visNetwork; for igraph, main and cex.
+    # Horizontal bar chart of the feature importance of a fitted model (objects$features$importance)
+    plot.importance = function(top = 20, title = NULL, plotter = NULL){
+      assert(fitted, sprintf('Model %s is not fitted!', name))
+      ft = objects$features
+      assert(!is.null(ft$importance), sprintf('Model %s has no feature importance.', name))
+      ft = ft[order(ft$importance, decreasing = TRUE), ][seq_len(min(top, nrow(ft))), ]
+      if(is.null(title)){title = sprintf('%s: feature importance', name)}
+      chart_bar(data.frame(category = ft$fname, value = ft$importance), title = title, xlab = 'importance',
+                colors = rml_palette(1), plotter = plotter)
+    },
+
     plot.network = function(plotter = c('DiagrammeR', 'visNetwork', 'igraph'), legend = TRUE, ...){
       plotter = match.arg(plotter)
       net = info.network()

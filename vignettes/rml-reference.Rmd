@@ -152,7 +152,11 @@ All classifiers are binary: they model the probability of class 1.
 | `REG.RANGER.RF` | ranger | Random forest: `num.trees` (300), `mtry`, `min.node.size`, `num.threads` (1). |
 | `REG.E1071.SVM` | e1071 | Support vector regression: `kernel` (`radial`), `cost`, `epsilon`, `gamma`. |
 
-Every regressor supports gradient transformers (it trains on the residual). See `vignette("rml-regression")`
+Every regressor supports gradient transformers (it trains on the residual), and has plotter methods:
+`plot.actual_vs_predicted()`, `plot.residuals()`, `plot.residual_distribution()`, `plot.variance_explained()`,
+`plot.stages()` and, for `REG.XGBOOST` and `REG.RANGER.RF`, `plot.learning_curve()`. `plot_metrics()`,
+`plot_variance_explained()`, `plot_residual_distributions()`, `plot_metric_vs_time()` and `plot_importance()`
+compare several models. See `vignette("rml-regression")`
 and `vignette("rml-regression-boosting")`.
 
 ## Transformers

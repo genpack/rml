@@ -20,13 +20,27 @@
 #'   \item{\code{sig_level}}{Significance level used by some subclasses. Default 0.05.}
 #'   \item{\code{sfs.enabled}}{Stepwise feature selection where supported. Default FALSE.}
 #' }
-#' @seealso \code{\link{MODEL-class}}
+#' @section Plotters:
+#' Every regressor inherits these methods. Charts are interactive plotly widgets when plotly is installed, otherwise
+#' base graphics (argument \code{plotter}, see \code{\link{rml_charts}}):
+#' \describe{
+#'   \item{\code{plot.actual_vs_predicted(X, y)}}{Scatter of actual against predicted values with the diagonal.}
+#'   \item{\code{plot.residuals(X, y, against = NULL)}}{Residuals against the prediction, or against column \code{against} of \code{X}, with a trend line.}
+#'   \item{\code{plot.residual_distribution(X, y, kind = 'histogram')}}{Histogram or density of the residuals, with the normal curve.}
+#'   \item{\code{plot.variance_explained(X, y, kind = 'pie')}}{Share of the variance of \code{y} explained by each boosting stage (base models, then this model) and the share left unexplained, as a ring (\code{'pie'}) or a 100\% bar.}
+#'   \item{\code{plot.stages(X, y, metric)}}{Score after each boosting stage.}
+#'   \item{\code{plot.learning_curve(X, y, metric, X_train, y_train)}}{Score against the number of trees (\code{REG.XGBOOST}, \code{REG.RANGER.RF}).}
+#' }
+#' Helpers behind them: \code{prediction_frame(X, y)} (actual, predicted, residual), \code{info.stages(X)} (predictions
+#' after each stage) and \code{info.variance_explained(X, y)}.
+#' @seealso \code{\link{MODEL-class}}, \code{\link{plot_metrics}}
 #' @examples
 #' X = data.frame(a = rnorm(200), b = runif(200))
 #' y = 2*X$a + sin(4*X$b) + rnorm(200, sd = 0.1)
 #' m = REG.STATS.LNR(name = 'lm')
 #' m$fit(X, y)
 #' m$performance(X, y, metrics = c('mae', 'rmse'))
+#' m$plot.residuals(X, y, plotter = 'base')
 #' @export REGRESSOR
 REGRESSOR = setRefClass('REGRESSOR', contains = "MODEL",
  methods = list(
@@ -56,8 +70,142 @@ REGRESSOR = setRefClass('REGRESSOR', contains = "MODEL",
        y = y - attr(y, 'gradient')
      }
      return(y)
+   },
+
+   # y on the scale of the predictions: transformed by yin_transformer_function when there is no yout_transformer_function
+   comparable_y = function(y){
+     if(!is.null(config$yin_transformer_function) & is.null(config$yout_transformer_function)){
+       y = apply_y_function(config$yin_transformer_function, y, config$yin_transformer_arguments)
+     }
+     as.numeric(y)
+   },
+
+   # data.frame of actual values, predictions and residuals (actual - predicted) of the rows of X
+   prediction_frame = function(X, y){
+     yp = predict(X) %>% {.[[ncol(.)]]} %>% as.numeric
+     y  = comparable_y(y)
+     data.frame(actual = y, predicted = yp, residual = y - yp)
+   },
+
+   # Predictions after each boosting stage: the base models (gradient transformers, followed recursively while there is
+   # a single base model) and then this model. A named list of numeric vectors, first stage first.
+   info.stages = function(X){
+     stages = list()
+     ngt = length(gradient_transformers)
+     if(ngt > 0){
+       if(ngt == 1 && inherits(gradient_transformers[[1]], 'REGRESSOR')){
+         stages = gradient_transformers[[1]]$info.stages(X)
+       } else {
+         labels = vapply(gradient_transformers, function(g) if(inherits(g, 'MODEL')) g$name else as.character(g), character(1))
+         label  = if(ngt == 1) labels else sprintf('combined(%s)', paste(labels, collapse = ', '))
+         stages[[label]] <- y_gradient(X)
+       }
+       if(!is.null(config$yout_transformer_function)){
+         stages = lapply(stages, function(v) apply_y_function(config$yout_transformer_function, v, config$yout_transformer_arguments))
+       }
+     }
+     stages[[name]] <- predict(X) %>% {.[[ncol(.)]]} %>% as.numeric
+     return(stages)
+   },
+
+   # Share of the variance of y explained by each boosting stage (increase in R-squared) and the share left unexplained
+   info.variance_explained = function(X, y){
+     y  = comparable_y(y)
+     st = info.stages(X)
+     r2 = vapply(st, function(v) r_squared(v, y), numeric(1))
+     data.frame(stage = c(names(st), 'unexplained'), share = c(diff(c(0, r2)), 1 - r2[length(r2)]), r_squared = c(r2, NA),
+                stringsAsFactors = FALSE, row.names = NULL)
+   },
+
+   plot.actual_vs_predicted = function(X, y, title = NULL, plotter = NULL){
+     d   = prediction_frame(X, y)
+     rng = range(c(d$actual, d$predicted), na.rm = TRUE)
+     r2  = r_squared(d$predicted, d$actual)
+     if(is.null(title)){title = sprintf('%s: actual vs predicted (R-squared %.3f)', name, r2)}
+     chart_scatter(d$predicted, d$actual, title = title, xlab = 'predicted', ylab = 'actual', plotter = plotter,
+                   lines = list(list(x = rng, y = rng, name = 'actual = predicted', color = '#c44e52', dash = 'dash')))
+   },
+
+   plot.residuals = function(X, y, against = NULL, title = NULL, plotter = NULL){
+     d = prediction_frame(X, y)
+     if(is.null(against)){
+       xv = d$predicted; xlab = 'predicted'
+     } else {
+       assert(against %in% wt_colnames(X), sprintf("Column '%s' not found in X!", against))
+       xv = as.numeric(X[[against]]); xlab = against
+     }
+     trend = stats::lowess(xv, d$residual, f = 0.3)
+     if(is.null(title)){title = sprintf('%s: residuals against %s (MAE %.3f)', name, xlab, mean(abs(d$residual)))}
+     chart_scatter(xv, d$residual, title = title, xlab = xlab, ylab = 'residual (actual - predicted)', plotter = plotter,
+                   lines = list(list(x = range(xv), y = c(0, 0), name = 'zero', color = '#888888', dash = 'dash'),
+                                list(x = trend$x, y = trend$y, name = 'trend', color = '#c44e52')))
+   },
+
+   plot.residual_distribution = function(X, y, kind = c('histogram', 'density'), title = NULL, plotter = NULL){
+     kind = match.arg(kind)
+     d = prediction_frame(X, y)
+     if(is.null(title)){title = sprintf('%s: residuals (mean %.3f, sd %.3f)', name, mean(d$residual), stats::sd(d$residual))}
+     chart_distribution(list(residual = d$residual), type = kind, normal = TRUE, title = title,
+                        xlab = 'residual (actual - predicted)', plotter = plotter)
+   },
+
+   plot.variance_explained = function(X, y, kind = c('pie', 'bar'), title = NULL, plotter = NULL){
+     kind = match.arg(kind)
+     ve = info.variance_explained(X, y)
+     if(any(ve$share < 0)){
+       message('Stages that made the fit worse are shown with a share of 0: ', paste(ve$stage[ve$share < 0], collapse = ', '))
+     }
+     if(is.null(title)){title = sprintf('%s: share of the variance of y explained', name)}
+     n = nrow(ve)
+     colors = c(rml_palette(n - 1), '#d9d9d9')
+     if(kind == 'pie'){
+       return(chart_pie(setNames(pmax(ve$share, 0), ve$stage), title = title, colors = colors, plotter = plotter))
+     }
+     chart_bar(data.frame(category = name, group = ve$stage, value = pmax(ve$share, 0)), type = 'percent', title = title,
+               colors = colors, xlab = '% of the variance of y', plotter = plotter)
+   },
+
+   # Score after each boosting stage, one bar per stage
+   plot.stages = function(X, y, metric = config$metrics[1], title = NULL, plotter = NULL){
+     y  = comparable_y(y)
+     st = info.stages(X)
+     v  = vapply(st, function(p) as.numeric(correlation(p, y, metrics = metric)), numeric(1))
+     if(is.null(title)){title = sprintf('%s after each boosting stage', metric)}
+     chart_bar(data.frame(category = sprintf('%s. %s', seq_along(v), names(st)), value = v), title = title,
+               xlab = metric, colors = rml_palette(1), plotter = plotter)
+   },
+
+   # Raw model output (before gradient transformers are added) after each of the given iterations: a matrix with one
+   # column per iteration. Implemented by iterative regressors (REG.XGBOOST, REG.RANGER.RF).
+   model.predict_iterations = function(X, iterations){
+     stop(sprintf('Class %s is not iterative: plot.learning_curve() is not available.', class(.self)[1]))
+   },
+
+   # Number of iterations (trees) of a fitted iterative model
+   info.iterations = function(){
+     stop(sprintf('Class %s is not iterative.', class(.self)[1]))
+   },
+
+   # Metric against the number of iterations, on the rows of X (and optionally on the training rows)
+   plot.learning_curve = function(X, y, metric = config$metrics[1], X_train = NULL, y_train = NULL, n_points = 50,
+                                  title = NULL, plotter = NULL){
+     its  = unique(round(exp(seq(0, log(info.iterations()), length.out = n_points))))
+     sets = list(test = list(X = X, y = y))
+     if(!is.null(X_train)){sets = list(train = list(X = X_train, y = y_train), test = list(X = X, y = y))}
+     curves = NULL
+     for(sn in names(sets)){
+       Xs = sets[[sn]]$X; ys = comparable_y(sets[[sn]]$y)
+       XF = transform_x(Xs)[objects$features$fname]
+       P  = model.predict_iterations(XF, its) %>% as.data.frame
+       P  = transform_yout(Xs, P)
+       v  = vapply(P, function(p) as.numeric(correlation(p, ys, metrics = metric)), numeric(1))
+       curves = rbind(curves, data.frame(x = its, y = v, group = sn))
+     }
+     if(is.null(title)){title = sprintf('%s: %s against the number of %s', name, metric, ifelse(inherits(.self, 'REG.XGBOOST'), 'boosting rounds', 'trees'))}
+     chart_lines(curves, title = title, xlab = ifelse(inherits(.self, 'REG.XGBOOST'), 'boosting rounds', 'trees'), ylab = metric,
+                 colors = rml_palette(2)[seq_along(sets) + 2 - length(sets)], plotter = plotter)
    }
-   
+
  )
 )
 
@@ -248,6 +396,17 @@ REG.XGBOOST = setRefClass('REG.XGBOOST', contains = "REGRESSOR",
                        model.predict = function(X){
                          X = X[objects$features$fname] %>% na2zero
                          stats::predict(objects$model, xgb_dmatrix(X)) %>% as.data.frame
+                       },
+
+                       info.iterations = function(){
+                         n = try(xgboost::xgb.get.num.boosted.rounds(objects$model), silent = TRUE)
+                         if(inherits(n, 'try-error')){n = objects$model$niter}
+                         as.integer(n)
+                       },
+
+                       model.predict_iterations = function(X, iterations){
+                         D = xgb_dmatrix(X[objects$features$fname] %>% na2zero)
+                         sapply(iterations, function(k) stats::predict(objects$model, D, iterationrange = c(1, k + 1)))
                        }
                        
                      )
@@ -564,6 +723,15 @@ REG.RANGER.RF = setRefClass('REG.RANGER.RF', contains = 'REGRESSOR', methods = l
     } else {
       objects$features$importance <<- 1.0/nrow(objects$features)
     }
+  },
+
+  info.iterations = function(){objects$model$num.trees},
+
+  # prediction of the forest made of the first k trees, for each k in iterations
+  model.predict_iterations = function(X, iterations){
+    all = stats::predict(objects$model, data = X[objects$features$fname] %>% na2zero, num.threads = config$num.threads, predict.all = TRUE)$predictions
+    cm  = t(apply(all, 1, cumsum))/rep(seq_len(ncol(all)), each = nrow(all))
+    cm[, iterations, drop = FALSE]
   },
 
   model.predict = function(X){
