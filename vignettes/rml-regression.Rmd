@@ -48,6 +48,7 @@ drawn by plotter methods that all regressors inherit.
 | `REG.E1071.SVM` | e1071 | Support vector regression | `kernel`, `cost`, `epsilon`, `gamma` |
 | `REG.XGBOOST` | xgboost | Gradient boosted trees | `nrounds`, `max_depth`, `eta`, booster parameters |
 | `REG.SKLEARN.XGB` | xgboost (Python) | `XGBRegressor` through reticulate | `XGBRegressor` arguments |
+| `REG.KERAS.DNN` | keras (Python) | Dense neural network, see `vignette("rml-neural-regression")` | `num_layers`, `first_layer_nodes`, `loss`, `epochs`, `learning_rate` |
 
 All of them work on numeric columns. Categorical columns need an encoder as a transformer (see
 `vignette("rml-transformers")`). Missing values are replaced by 0, so impute them first if 0 is not a
@@ -111,7 +112,7 @@ plotter methods:
 | `plot.residual_distribution(X, y, kind)` | Histogram or density of the residuals, with the normal curve |
 | `plot.variance_explained(X, y, kind)` | Share of the variance explained, split by boosting stage |
 | `plot.stages(X, y, metric)` | Score after each boosting stage |
-| `plot.learning_curve(X, y, metric, X_train, y_train)` | Score against the number of trees (`REG.XGBOOST`, `REG.RANGER.RF`) |
+| `plot.learning_curve(X, y, metric, X_train, y_train)` | Score against the number of trees (`REG.XGBOOST`, `REG.RANGER.RF`) or epochs (`REG.KERAS.DNN`) |
 | `plot.importance()` | Feature importance (every rml model) |
 
 and these functions compare several models on the same rows: `plot_metrics()`,

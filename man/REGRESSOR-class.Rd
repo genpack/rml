@@ -31,7 +31,7 @@ base graphics (argument \code{plotter}, see \code{\link{rml_charts}}):
   \item{\code{plot.residual_distribution(X, y, kind = 'histogram')}}{Histogram or density of the residuals, with the normal curve.}
   \item{\code{plot.variance_explained(X, y, kind = 'pie')}}{Share of the variance of \code{y} explained by each boosting stage (base models, then this model) and the share left unexplained, as a ring (\code{'pie'}) or a 100\% bar.}
   \item{\code{plot.stages(X, y, metric)}}{Score after each boosting stage.}
-  \item{\code{plot.learning_curve(X, y, metric, X_train, y_train)}}{Score against the number of trees (\code{REG.XGBOOST}, \code{REG.RANGER.RF}).}
+  \item{\code{plot.learning_curve(X, y, metric, X_train, y_train)}}{Score against the number of trees (\code{REG.XGBOOST}, \code{REG.RANGER.RF}) or epochs (\code{REG.KERAS.DNN}).}
 }
 Helpers behind them: \code{prediction_frame(X, y)} (actual, predicted, residual), \code{info.stages(X)} (predictions
 after each stage) and \code{info.variance_explained(X, y)}.

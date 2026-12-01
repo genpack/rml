@@ -121,6 +121,17 @@
 #                             chart_distribution, chart_heatmap): plotly when installed, base graphics otherwise
 #                             (option rml.plotter). Regression vignettes 11 and 12 rebuilt around these charts.
 #
+# 2.5.0 (01 December 2026)  - New regressor REG.KERAS.DNN: dense keras network with a linear output and a regression loss
+#                             (mse, mae, huber, logcosh, mape, msle, poisson or a custom function). Features and target are
+#                             standardized by default. Gradient transformers: trained on the residual for difference
+#                             losses, or fed as a second network input added to the output for other losses. Weights are
+#                             kept per epoch so plot.learning_curve() scores every epoch; new plot.history() draws the keras
+#                             losses; early stopping with early_stopping_patience. REGRESSOR gains info.iteration_label()
+#                             and plot.learning_curve() scores every iteration when there are at most n_points of them.
+#                             add_keras_layer_dense() returns the layer when no dropout is given, skips dropout 0 and
+#                             no longer uses the kernel regularizer for the bias. New vignette 'rml-neural-regression'
+#                             (13) and tests in test-keras-regressor.R.
+#
 # Versioning: x.y.z - increase z for a minor change or bug fix, y for a major change, x when features or packages are added.
 
 # Description for Roxygen

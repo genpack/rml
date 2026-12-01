@@ -151,13 +151,14 @@ All classifiers are binary: they model the probability of class 1.
 | `REG.RPART.DT` | rpart | Regression tree: `max_depth` (6), `min_leaf` (20), `cp` (0.001). |
 | `REG.RANGER.RF` | ranger | Random forest: `num.trees` (300), `mtry`, `min.node.size`, `num.threads` (1). |
 | `REG.E1071.SVM` | e1071 | Support vector regression: `kernel` (`radial`), `cost`, `epsilon`, `gamma`. |
+| `REG.KERAS.DNN` | keras | Dense neural network: `num_layers` (2), `first_layer_nodes` (64), `layer_nodes_ratio` (0.5), `layers_dropout` (0), `loss` (`mean_squared_error`), `epochs` (50), `learning_rate` (0.001), `early_stopping_patience`, `scale_features`/`scale_target` (TRUE). |
 
 Every regressor supports gradient transformers (it trains on the residual), and has plotter methods:
 `plot.actual_vs_predicted()`, `plot.residuals()`, `plot.residual_distribution()`, `plot.variance_explained()`,
-`plot.stages()` and, for `REG.XGBOOST` and `REG.RANGER.RF`, `plot.learning_curve()`. `plot_metrics()`,
+`plot.stages()` and, for `REG.XGBOOST`, `REG.RANGER.RF` and `REG.KERAS.DNN`, `plot.learning_curve()` (`REG.KERAS.DNN` also has `plot.history()`). `plot_metrics()`,
 `plot_variance_explained()`, `plot_residual_distributions()`, `plot_metric_vs_time()` and `plot_importance()`
 compare several models. See `vignette("rml-regression")`
-and `vignette("rml-regression-boosting")`.
+`vignette("rml-regression-boosting")` and `vignette("rml-neural-regression")`.
 
 ## Transformers
 

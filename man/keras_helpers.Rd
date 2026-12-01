@@ -22,6 +22,6 @@ create_keras_layers(config)
 Keras tensor or list of layer specifications.
 }
 \description{
-Used by \code{\link{CLS.KERAS.DNN-class}} to build its layers.
+Used by \code{\link{CLS.KERAS.DNN-class}} and \code{\link{REG.KERAS.DNN-class}} to build their layers.
 }
 \keyword{internal}

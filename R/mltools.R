@@ -163,7 +163,7 @@ int_ordinals = function(X){
 # Internal Function
 #' @title Keras layer helpers
 #' @description
-#' Used by \code{\link{CLS.KERAS.DNN-class}} to build its layers.
+#' Used by \code{\link{CLS.KERAS.DNN-class}} and \code{\link{REG.KERAS.DNN-class}} to build their layers.
 #' @param input_layer Keras tensor.
 #' @param layer \code{list} layer specification.
 #' @param config Model config.
@@ -175,10 +175,10 @@ int_ordinals = function(X){
 add_keras_layer_dense = function(input_layer, layer, ...){
   input_layer %<>% layer_dense(
     units = verify(layer$units, c('numeric', 'integer'), lengths = 1, null_allowed = F) %>% as.integer,
-    activation  = verify(layer$activation, 'character', lengths = 1, default = 'relu'),
+    activation  = verify(layer$activation, c('character', 'function'), lengths = 1, default = 'relu'),
     use_bias    = verify(layer$use_bias, 'logical', lengths = 1, domain = c(T,F), default = T),
     kernel_regularizer = layer$kernel_regularizer,
-    bias_regularizer   = layer$kernel_regularizer,
+    bias_regularizer   = layer$bias_regularizer,
     activity_regularizer = layer$activity_regularizer,
     kernel_constraint = layer$kernel_constraint,
     bias_constraint = layer$bias_constraint,
@@ -187,9 +187,10 @@ add_keras_layer_dense = function(input_layer, layer, ...){
     name = layer$name, trainable = layer$trainable,
     weights = layer$weights,
     ...)
-  if(!is.null(layer$dropout)){
+  if(!is.null(layer$dropout) && layer$dropout > 0){
     input_layer %<>% layer_dropout(rate = layer$dropout)
   }
+  return(input_layer)
 }
 
 # Internal Function

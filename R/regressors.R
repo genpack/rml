@@ -29,7 +29,7 @@
 #'   \item{\code{plot.residual_distribution(X, y, kind = 'histogram')}}{Histogram or density of the residuals, with the normal curve.}
 #'   \item{\code{plot.variance_explained(X, y, kind = 'pie')}}{Share of the variance of \code{y} explained by each boosting stage (base models, then this model) and the share left unexplained, as a ring (\code{'pie'}) or a 100\% bar.}
 #'   \item{\code{plot.stages(X, y, metric)}}{Score after each boosting stage.}
-#'   \item{\code{plot.learning_curve(X, y, metric, X_train, y_train)}}{Score against the number of trees (\code{REG.XGBOOST}, \code{REG.RANGER.RF}).}
+#'   \item{\code{plot.learning_curve(X, y, metric, X_train, y_train)}}{Score against the number of trees (\code{REG.XGBOOST}, \code{REG.RANGER.RF}) or epochs (\code{REG.KERAS.DNN}).}
 #' }
 #' Helpers behind them: \code{prediction_frame(X, y)} (actual, predicted, residual), \code{info.stages(X)} (predictions
 #' after each stage) and \code{info.variance_explained(X, y)}.
@@ -186,10 +186,16 @@ REGRESSOR = setRefClass('REGRESSOR', contains = "MODEL",
      stop(sprintf('Class %s is not iterative.', class(.self)[1]))
    },
 
+   # What one iteration is called in learning curve charts
+   info.iteration_label = function(){
+     ifelse(inherits(.self, 'REG.XGBOOST'), 'boosting rounds', 'trees')
+   },
+
    # Metric against the number of iterations, on the rows of X (and optionally on the training rows)
    plot.learning_curve = function(X, y, metric = config$metrics[1], X_train = NULL, y_train = NULL, n_points = 50,
                                   title = NULL, plotter = NULL){
-     its  = unique(round(exp(seq(0, log(info.iterations()), length.out = n_points))))
+     n    = info.iterations()
+     its  = if(n <= n_points) seq_len(n) else unique(round(exp(seq(0, log(n), length.out = n_points))))
      sets = list(test = list(X = X, y = y))
      if(!is.null(X_train)){sets = list(train = list(X = X_train, y = y_train), test = list(X = X, y = y))}
      curves = NULL
@@ -201,8 +207,9 @@ REGRESSOR = setRefClass('REGRESSOR', contains = "MODEL",
        v  = vapply(P, function(p) as.numeric(correlation(p, ys, metrics = metric)), numeric(1))
        curves = rbind(curves, data.frame(x = its, y = v, group = sn))
      }
-     if(is.null(title)){title = sprintf('%s: %s against the number of %s', name, metric, ifelse(inherits(.self, 'REG.XGBOOST'), 'boosting rounds', 'trees'))}
-     chart_lines(curves, title = title, xlab = ifelse(inherits(.self, 'REG.XGBOOST'), 'boosting rounds', 'trees'), ylab = metric,
+     lbl = info.iteration_label()
+     if(is.null(title)){title = sprintf('%s: %s against the number of %s', name, metric, lbl)}
+     chart_lines(curves, title = title, xlab = lbl, ylab = metric,
                  colors = rml_palette(2)[seq_along(sets) + 2 - length(sets)], plotter = plotter)
    }
 
@@ -739,3 +746,264 @@ REG.RANGER.RF = setRefClass('REG.RANGER.RF', contains = 'REGRESSOR', methods = l
     stats::predict(objects$model, data = X[objects$features$fname] %>% na2zero, num.threads = config$num.threads)$predictions %>% as.data.frame
   }
 ))
+
+
+#' @title Deep neural network regressor (keras)
+#' @name REG.KERAS.DNN-class
+#' @aliases REG.KERAS.DNN
+#' @description
+#' Dense feed-forward network built with keras/tensorflow, the regression counterpart of \code{\link{CLS.KERAS.DNN-class}}:
+#' same hidden layer settings, one linear output unit and a regression loss (mean squared error by default).
+#'
+#' Numeric features and the target are standardized by default (means and standard deviations of the training rows),
+#' which neural networks need to train well; predictions are returned on the original scale.
+#'
+#' Gradient transformers are supported like in every regressor. With a loss that depends only on the difference between
+#' target and prediction (\code{mean_squared_error}, \code{mean_absolute_error}, \code{huber_loss}, \code{logcosh}), the
+#' network is trained on the residual \code{y - g}. With any other loss (for example \code{mean_absolute_percentage_error},
+#' \code{mean_squared_logarithmic_error}, \code{poisson} or a custom function), the residual would change the loss, so
+#' the gradient transformer output g is fed to the network as a second input and added to its output instead: the
+#' network learns f so that \code{g + f} minimizes the loss on \code{y}.
+#'
+#' The weights after each epoch are kept (\code{keep_epoch_weights}), so \code{plot.learning_curve(X, y)} scores the
+#' network after every epoch with any rml metric, on any data. \code{plot.history()} draws the keras training and
+#' validation loss recorded while fitting.
+#'
+#' Inherits from \code{\link{REGRESSOR-class}}.
+#' @section Configuration:
+#' Arguments specific to this class (see \code{\link{MODEL-class}} for arguments shared by all models):
+#' \describe{
+#'   \item{\code{num_layers}}{Number of hidden layers (1 to 25). Default 2.}
+#'   \item{\code{first_layer_nodes}}{Units in the first hidden layer. Default 64.}
+#'   \item{\code{layer_nodes_ratio}}{Each layer has this share of the previous layer's units. Default 0.5.}
+#'   \item{\code{layers_activation}}{Activation of hidden layers. Default \code{'relu'}.}
+#'   \item{\code{layers_dropout}}{Dropout rate after each hidden layer. Default 0.}
+#'   \item{\code{layers}}{Custom list of layer specifications; overrides the five settings above.}
+#'   \item{\code{kernel_regularization_penalty_l1, kernel_regularization_penalty_l2}}{Weight penalties. Default 0.}
+#'   \item{\code{activity_regularization_penalty_l1, activity_regularization_penalty_l2}}{Activity penalties. Default 0.}
+#'   \item{\code{output_activation}}{Activation of the output unit. Default \code{'linear'}.}
+#'   \item{\code{loss}}{Keras loss name or a function \code{(y_true, y_pred)}. Default \code{'mean_squared_error'}.
+#'     Also \code{'mean_absolute_error'}, \code{'huber_loss'}, \code{'logcosh'}, \code{'mean_absolute_percentage_error'},
+#'     \code{'mean_squared_logarithmic_error'}, \code{'poisson'}.}
+#'   \item{\code{keras_metrics}}{Keras metrics recorded in the training history. Default \code{'mean_absolute_error'}.}
+#'   \item{\code{scale_features}}{Standardize numeric features. Default TRUE.}
+#'   \item{\code{scale_target}}{Standardize the target. Default TRUE for the four difference losses above, FALSE otherwise (other losses need the original scale).}
+#'   \item{\code{epochs}}{Training epochs. Default 50.}
+#'   \item{\code{batch_size}}{Default 32.}
+#'   \item{\code{optimizer}}{One of \code{'adam'} (default), \code{'adadelta'}, \code{'adagrad'}, \code{'adamax'}, \code{'nadam'}, \code{'rmsprop'}, \code{'sgd'}.}
+#'   \item{\code{learning_rate}}{Default 0.001.}
+#'   \item{\code{validation_split}}{Share of the training rows keras holds out to report the validation loss. Default 0.2 (0 for none).}
+#'   \item{\code{early_stopping_patience}}{If set, training stops when the validation loss has not improved for this many epochs, and the best weights are restored. Default NULL (off).}
+#'   \item{\code{keep_epoch_weights}}{Keep the weights after each epoch for \code{plot.learning_curve()}. Default TRUE; set FALSE for very large networks.}
+#'   \item{\code{callback}}{Function \code{(epoch, logs)} called at the end of each epoch. By default prints the losses when \code{verbose > 0}.}
+#' }
+#' @section Plotters:
+#' On top of the plotters of \code{\link{REGRESSOR-class}}:
+#' \describe{
+#'   \item{\code{plot.learning_curve(X, y, metric, X_train, y_train)}}{Score of the network after each epoch, on the rows of \code{X} (and on the training rows if given).}
+#'   \item{\code{plot.history(metric = 'loss')}}{Training and validation loss (or another keras metric of the history) per epoch, as recorded by keras.}
+#' }
+#' @examples
+#' \dontrun{
+#' X = data.frame(a = rnorm(1000), b = runif(1000))
+#' y = 2*X$a + sin(4*X$b) + rnorm(1000, sd = 0.1)
+#' m = REG.KERAS.DNN(num_layers = 2, epochs = 30)
+#' m$fit(X, y)
+#' m$performance(X, y, metrics = c('mae', 'rmse'))
+#' m$plot.learning_curve(X, y, metric = 'rmse')
+#'
+#' # Boost a linear regression with the network:
+#' lm  = REG.STATS.LNR(name = 'lm')
+#' dnn = REG.KERAS.DNN(name = 'lm_dnn', epochs = 30, gradient_transformers = list(lm))
+#' dnn$fit(X, y)
+#' dnn$plot.stages(X, y, metric = 'rmse')
+#' }
+#' @export REG.KERAS.DNN
+REG.KERAS.DNN = setRefClass('REG.KERAS.DNN', contains = 'REGRESSOR',
+  methods = list(
+    initialize = function(...){
+      callSuper(...)
+      type              <<- 'Regressor'
+      description       <<- 'Deep Neural Network Regression'
+      package           <<- 'keras'
+      package_language  <<- 'python'
+      packages_required <<- c(packages_required, 'keras', 'tensorflow')
+      reserved_words    <<- c(reserved_words, 'sig_level', 'sfs.enabled')
+
+      library(tensorflow)
+      library(keras)
+      if(is.empty(name)){name <<- 'KRSREG' %>% paste0(sample(10000:99999, 1))}
+
+      config$kernel_regularization_penalty_l1    <<- verify(config$kernel_regularization_penalty_l1,   'numeric', lengths = 1, default = 0.0)
+      config$kernel_regularization_penalty_l2    <<- verify(config$kernel_regularization_penalty_l2,   'numeric', lengths = 1, default = 0.0)
+      config$activity_regularization_penalty_l1  <<- verify(config$activity_regularization_penalty_l1, 'numeric', lengths = 1, default = 0.0)
+      config$activity_regularization_penalty_l2  <<- verify(config$activity_regularization_penalty_l2, 'numeric', lengths = 1, default = 0.0)
+      config$initializer_minval <<- verify(config$initializer_minval, 'numeric', lengths = 1, default = - 0.1)
+      config$initializer_maxval <<- verify(config$initializer_maxval, 'numeric', lengths = 1, default =   0.1)
+      config$initializer_seed   <<- verify(config$initializer_seed  , c('integer', 'numeric'), lengths = 1, default = 42)  %>% as.integer
+      config$num_layers         <<- verify(config$num_layers, c('integer', 'numeric'), lengths = 1, domain = c(1, 25), default = 2) %>% as.integer
+      config$first_layer_nodes  <<- verify(config$first_layer_nodes, c('integer', 'numeric'), lengths = 1, default = 64) %>% as.integer
+      config$layer_nodes_ratio  <<- verify(config$layer_nodes_ratio, 'numeric', lengths = 1, default = 0.5)
+      config$layers_activation  <<- verify(config$layers_activation, c('character', 'function'), lengths = 1, default = 'relu')
+      config$layers_dropout     <<- verify(config$layers_dropout, 'numeric', lengths = 1, domain = c(0, 1), default = 0)
+      config$output_activation  <<- verify(config$output_activation, c('character', 'function'), lengths = 1, default = 'linear')
+      if(is.null(config$layers)){config$layers <<- create_keras_layers(config)}
+
+      config$epochs           <<- verify(config$epochs, c('numeric', 'integer'), lengths = 1, domain = c(1, Inf), default = 50) %>% as.integer
+      config$batch_size       <<- verify(config$batch_size, c('numeric', 'integer'), lengths = 1, domain = c(1, Inf), default = 32) %>% as.integer
+      config$optimizer        <<- verify(config$optimizer, 'character', lengths = 1, default = 'adam',
+                                         domain = c('adadelta', 'adagrad', 'adam', 'adamax', 'nadam', 'rmsprop', 'sgd'))
+      config$learning_rate    <<- verify(config$learning_rate, 'numeric', lengths = 1, domain = c(0, Inf), default = 0.001)
+      config$validation_split <<- verify(config$validation_split, 'numeric', lengths = 1, domain = c(0, 0.9), default = 0.2)
+      config$early_stopping_patience <<- verify(config$early_stopping_patience, c('numeric', 'integer'), lengths = 1, domain = c(1, Inf))
+      config$keep_epoch_weights <<- verify(config$keep_epoch_weights, 'logical', lengths = 1, domain = c(T, F), default = T)
+      if(!inherits(config$loss, 'function')){
+        config$loss <<- verify(config$loss, 'character', lengths = 1, default = 'mean_squared_error', varname = "'loss'",
+                               domain = c('mean_squared_error', 'mean_absolute_error', 'huber_loss', 'logcosh', 'mean_absolute_percentage_error',
+                                          'mean_squared_logarithmic_error', 'poisson'))
+      }
+      config$keras_metrics  <<- verify(config$keras_metrics, 'character', default = 'mean_absolute_error')
+      config$scale_features <<- verify(config$scale_features, 'logical', lengths = 1, domain = c(T, F), default = T)
+      config$scale_target   <<- verify(config$scale_target, 'logical', lengths = 1, domain = c(T, F), default = loss_is_difference())
+      config$callback       <<- verify(config$callback, 'function', default = function(epoch, logs){
+        if(config$verbose > 0){cat('Epoch:', epoch + 1, ' Loss:', logs$loss, ' Validation Loss:', logs$val_loss, '\n')}})
+    },
+
+    # TRUE if the loss depends only on y_true - y_pred, so training on the residual of the gradient transformers is
+    # the same as training on y with their output added to the network output.
+    loss_is_difference = function(){
+      is.character(config$loss) && config$loss %in% c('mean_squared_error', 'mean_absolute_error', 'huber_loss', 'logcosh')
+    },
+
+    # TRUE if the output of gradient transformers is fed to the network as a second input (losses other than the four above)
+    uses_gradient_input = function(){
+      length(gradient_transformers) > 0 && !loss_is_difference()
+    },
+
+    # Numeric feature matrix, standardized with the means and standard deviations of the training rows
+    scaled_matrix = function(X){
+      if(inherits(X, 'WIDETABLE')){X = wt_as_data_frame(X)}
+      M = X[objects$features$fname] %>% data.matrix
+      if(config$scale_features){
+        M = sweep(sweep(M, 2, objects$x_center, '-'), 2, objects$x_scale, '/')
+      }
+      M[is.na(M)] <- 0
+      M
+    },
+
+    model.fit = function(X, y){
+      objects$features <<- objects$features %>% filter(fclass %in% c('numeric', 'integer'))
+      if(inherits(X, 'WIDETABLE')){X = wt_as_data_frame(X)}
+      X = X[objects$features$fname]
+      if(config$scale_features){
+        objects$x_center <<- vapply(X, function(v) mean(as.numeric(v), na.rm = T), numeric(1))
+        objects$x_scale  <<- vapply(X, function(v) stats::sd(as.numeric(v), na.rm = T), numeric(1)) %>% {.[is.na(.) | (. == 0)] <- 1; .}
+      }
+      M = scaled_matrix(X)
+
+      grad_input = uses_gradient_input()
+      target = as.numeric(y)
+      if(grad_input){
+        # The regressor base class subtracted the gradient transformer output; add it back, it goes into the network instead.
+        g = as.numeric(attr(y, 'gradient'))
+        target = target + g
+      }
+      objects$y_center <<- 0; objects$y_scale <<- 1
+      if(config$scale_target & !grad_input){
+        objects$y_center <<- mean(target, na.rm = T)
+        objects$y_scale  <<- stats::sd(target, na.rm = T) %>% {if(is.na(.) | . == 0) 1 else .}
+      }
+      target = (target - objects$y_center)/objects$y_scale
+
+      # Build the network:
+      input_layer = layer_input(shape = ncol(M), name = 'input')
+      sequential  = input_layer
+      for(lyr in config$layers){sequential = add_keras_layer_dense(sequential, lyr)}
+      output_layer = sequential %>% layer_dense(name = 'output', units = 1, activation = config$output_activation)
+      if(grad_input){
+        gradient_layer = layer_input(shape = 1, name = 'gradient')
+        output_layer   = layer_add(list(output_layer, gradient_layer))
+        objects$model <<- keras_model(inputs = list(gradient_layer, input_layer), outputs = output_layer)
+      } else {
+        objects$model <<- keras_model(inputs = input_layer, outputs = output_layer)
+      }
+      optmzr = get(paste('optimizer', config$optimizer, sep = '_'), envir = asNamespace('keras'))(learning_rate = config$learning_rate)
+      objects$model$compile(loss = config$loss, optimizer = optmzr, metrics = as.list(config$keras_metrics))
+
+      objects$epoch_weights <<- list()
+      callbacks = list(callback_lambda(on_epoch_end = function(epoch, logs){
+        if(config$keep_epoch_weights){objects$epoch_weights[[epoch + 1]] <<- objects$model$get_weights()}
+        config$callback(epoch, logs)
+      }))
+      if(!is.null(config$early_stopping_patience) & config$validation_split > 0){
+        callbacks[[2]] <- callback_early_stopping(monitor = 'val_loss', patience = as.integer(config$early_stopping_patience), restore_best_weights = TRUE)
+      }
+      inputs = if(grad_input) list(matrix(g, ncol = 1), M) else M
+      hist = objects$model$fit(inputs, matrix(target, ncol = 1),
+                               epochs = config$epochs, batch_size = config$batch_size,
+                               validation_split = config$validation_split, verbose = as.integer(config$verbose > 1),
+                               callbacks = callbacks)
+      objects$history <<- lapply(hist$history, as.numeric)
+      objects$features$importance <<- NULL
+    },
+
+    # Raw network output (before gradient transformers are added), on the original scale of y
+    model.predict = function(X){
+      model.predict_raw(scaled_matrix(X)) %>% as.data.frame
+    },
+
+    model.predict_raw = function(M){
+      inputs = if(uses_gradient_input()) list(matrix(0, nrow = nrow(M), ncol = 1), M) else M
+      as.numeric(objects$model$predict(inputs, verbose = 0L))*objects$y_scale + objects$y_center
+    },
+
+    info.iterations = function(){
+      n = length(objects$epoch_weights)
+      assert(n > 0, sprintf("Model %s kept no weights per epoch: fit it with config 'keep_epoch_weights = TRUE' to draw its learning curve.", name))
+      n
+    },
+
+    info.iteration_label = function(){'epochs'},
+
+    # Network output after each of the given epochs: a matrix with one column per epoch
+    model.predict_iterations = function(X, iterations){
+      M = scaled_matrix(X)
+      final = objects$model$get_weights()
+      on.exit(objects$model$set_weights(final))
+      sapply(iterations, function(k){
+        objects$model$set_weights(objects$epoch_weights[[k]])
+        model.predict_raw(M)
+      })
+    },
+
+    # Training and validation loss (or another keras metric) per epoch, as recorded by keras while fitting
+    plot.history = function(metric = 'loss', title = NULL, plotter = NULL){
+      h = objects$history
+      assert(!is.null(h), sprintf('Model %s is not fitted!', name))
+      assert(metric %in% names(h), sprintf("Metric '%s' is not in the training history. Available: %s", metric, paste(names(h), collapse = ', ')))
+      d = data.frame(x = seq_along(h[[metric]]), y = h[[metric]], group = 'training')
+      vm = paste0('val_', metric)
+      if(!is.null(h[[vm]])){d = rbind(d, data.frame(x = seq_along(h[[vm]]), y = h[[vm]], group = 'validation'))}
+      lname = ifelse(metric == 'loss', ifelse(is.character(config$loss), config$loss, 'custom loss'), metric)
+      if(is.null(title)){
+        title = sprintf('%s: %s per epoch%s', name, lname, ifelse(objects$y_scale != 1, ' (standardized target)', ''))
+      }
+      chart_lines(d, title = title, xlab = 'epoch', ylab = lname, colors = rml_palette(2), plotter = plotter)
+    },
+
+    model.save = function(path = getwd()){
+      callSuper(path)
+      keras::save_model_hdf5(object = objects$model, filepath = paste0(path, '/', name, '.hdf5'))
+    },
+
+    model.load = function(path = getwd()){
+      callSuper(path)
+      fn   = paste0(path, '/', name, '.hdf5')
+      pass = file.exists(fn)
+      warnif(!pass, paste0('File ', fn , ' does not exist!'))
+      if(pass){
+        objects$model <<- keras::load_model_hdf5(filepath = fn, compile = FALSE)
+      }
+    }
+  )
+)

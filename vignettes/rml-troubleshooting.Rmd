@@ -150,7 +150,7 @@ that package installed; an error such as `there is no package called 'xgboost'` 
 | Classes or features | Package |
 | --- | --- |
 | `CLS.XGBOOST`, `REG.XGBOOST` | xgboost |
-| `CLS.KERAS.DNN` | keras, tensorflow |
+| `CLS.KERAS.DNN`, `REG.KERAS.DNN` | keras, tensorflow |
 | `CLS.E1071.NB`, `REG.E1071.SVM` | e1071 |
 | `CLS.RPART.DT`, `REG.RPART.DT` | rpart |
 | `REG.GLMNET.ENET` | glmnet |
