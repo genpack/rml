@@ -49,6 +49,8 @@ c(linear_model = lm_model$performance(X[-train, ], y_reg[-train], metrics = 'mae
 ```
 
 Any regressor gets this behaviour automatically from the `REGRESSOR` base class.
+`vignette("rml-regression-boosting")` goes further with regressors: chains of different algorithms,
+several base models combined into one, and when boosting a linear model helps or hurts.
 
 ## Binary classification: boosting in log-odds
 

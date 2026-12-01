@@ -1,0 +1,377 @@
+---
+title: "12. Boosting regressors with gradient transformers"
+output:
+  rmarkdown::html_vignette:
+    fig_width: 7
+    fig_height: 4
+vignette: >
+  %\VignetteIndexEntry{12. Boosting regressors with gradient transformers}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE)
+has  = function(p) requireNamespace(p, quietly = TRUE)
+pkgs = c('xgboost', 'rpart', 'e1071', 'glmnet', 'ranger', 'yaml')
+run  = all(vapply(pkgs, has, logical(1)))
+knitr::opts_chunk$set(eval = run)
+```
+
+```{r missing, echo = FALSE, eval = !run, results = 'asis'}
+cat("> This copy of the vignette was built without some of the R packages it needs (",
+    paste(pkgs[!vapply(pkgs, has, logical(1))], collapse = ', '),
+    "), so its code was not run. Install them and rebuild it to see the results.\n")
+```
+
+Gradient boosting builds a model in stages: each stage learns what the stages before it got wrong.
+xgboost and similar libraries boost decision trees with decision trees. In rml, any regressor can be
+boosted by any other: a linear model by xgboost, xgboost by a support vector machine, an average of
+three models by a random forest.
+
+A model's `gradient_transformers` are its **base models**. The model starts from their prediction and
+learns to correct it, so it **boosts** them. In this vignette "A is boosted by B" means
+`B = <class>(gradient_transformers = list(A))`: A is the base model and B learns the correction.
+`vignette("rml-regression")` introduces the regressors used here, and `vignette("rml-gradient-boosting")`
+covers boosting classifiers.
+
+## The data
+
+The same problem as in `vignette("rml-regression")`: a linear part, a sine, an interaction, two
+thresholds, three useless columns and noise with a standard deviation of 0.5.
+
+```{r data}
+library(rml)
+options(rml.verbose = 0)
+set.seed(2026)
+n = 6000
+X = data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n), x4 = rnorm(n), x5 = runif(n),
+               age = round(runif(n, 18, 80)), z1 = rnorm(n), z2 = rnorm(n), z3 = runif(n))
+signal = 2*X$x1 - 1.5*X$x2 + 3*sin(2*X$x3) + 1.5*X$x1*X$x4 + 2.5*(X$age > 60) + 1.5*(X$x5 > 0.7)
+y = signal + rnorm(n, sd = 0.5)
+train = sample(n, 4000)
+Xtr = X[train, ];  ytr = y[train]
+Xte = X[-train, ]; yte = y[-train]
+
+metrics = c('mae', 'rmse', 'r_squared')
+score   = function(m) unlist(m$performance(Xte, yte, metrics = metrics))
+round(unlist(correlation(signal[-train], yte, metrics = metrics)), 3)   # the best possible score
+```
+
+## How a regressor boosts its base model
+
+When a regressor has a gradient transformer g, it is trained on the residual `y - g(X)` instead of `y`.
+At prediction it adds g back: `prediction = g(X) + f(X)`, where f is what the regressor learned. Every
+regressor does this, because the `REGRESSOR` base class takes care of it; the algorithm itself sees an
+ordinary regression problem.
+
+```{r mechanics}
+lm_base = REG.STATS.LNR(name = 'lm_base')
+lm_xgb  = REG.XGBOOST(name = 'lm_xgb', nrounds = 150, max_depth = 3, eta = 0.1,
+                      gradient_transformers = list(lm_base))
+lm_xgb$fit(Xtr, ytr)        # fits lm_base on y, then xgboost on y - lm_base
+
+g = lm_base$predict(Xte)[[1]]                    # the base model's prediction
+f = lm_xgb$model.predict(Xte)[[1]]               # the correction learned by xgboost alone
+all.equal(lm_xgb$predict(Xte)[[1]], g + f, check.attributes = FALSE)
+```
+
+`lm_base` was fitted because it was not fitted yet. A gradient transformer that is already fitted is used
+as it is; that matters later in this vignette.
+
+## A linear model boosted by xgboost
+
+The idea is to let each algorithm do what it does best: the linear model takes the linear part, and
+xgboost the curves and thresholds that the linear model cannot fit. Compare xgboost on its own with
+xgboost boosting the linear model, with the same settings, for several numbers of trees:
+
+```{r rounds}
+rounds = c(25, 50, 100, 200, 400)
+lm_with_interaction = function() REG.STATS.LNR(name = 'lm_int', transformers = list(
+  MAP.RML.IDT(name = 'raw'), FET.RML.D2MUL(name = 'x1_x4', features.include = c('x1', 'x4'))))
+compare_rounds = sapply(rounds, function(r){
+  xgb = function(name, base = list()) REG.XGBOOST(name = name, nrounds = r, max_depth = 3, eta = 0.1, gradient_transformers = base)
+  models = list(xgb_alone = xgb('xgb'),
+                lm_boosted_by_xgb = xgb('lm_xgb', list(REG.STATS.LNR(name = 'lm'))),
+                lm_int_boosted_by_xgb = xgb('lm_int_xgb', list(lm_with_interaction())))
+  sapply(models, function(m){m$fit(Xtr, ytr); score(m)[['mae']]})
+})
+colnames(compare_rounds) = paste(rounds, 'trees')
+round(compare_rounds, 3)
+```
+
+```{r rounds-chart, fig.height = 3.5}
+cols = c('#4c72b0', '#dd8452', '#55a868')
+par(mar = c(4, 4, 1, 1))
+matplot(rounds, t(compare_rounds), type = 'b', pch = 16, lty = 1, col = cols, log = 'x',
+        xlab = 'number of trees', ylab = 'test MAE', xaxt = 'n')
+axis(1, at = rounds)
+abline(h = 0.402, lty = 2, col = 'grey50')   # MAE of the true signal
+legend('topright', legend = c('xgboost alone', 'lm boosted by xgboost', 'lm with x1*x4 boosted by xgboost'),
+       col = cols, lty = 1, pch = 16, bty = 'n')
+```
+
+The plain linear model (orange) helps only when xgboost has very few trees; with 50 to 200 trees it makes
+things worse. The reason is the interaction `1.5*x1*x4`. Trees find an interaction by splitting on one
+column and then on the other, and the greedy search takes the first split only if it helps on its own.
+On the raw target, a split on `x1` helps because of the main effect `2*x1`. The linear model removes that
+main effect, so the residual holds a pure interaction: no single split on `x1` or `x4` reduces the error,
+and xgboost needs many more trees to find it.
+
+Give the linear model the interaction, as a feature from its `FET.RML.D2MUL` transformer, and the picture
+changes (green): the linear model now takes everything that is linear in its features, xgboost only has
+the sine and the thresholds left, and with 100 trees the pair is close to the true signal, well ahead of
+xgboost with 400 trees. A base model should explain its part of the signal completely; a part explained
+halfway can leave a residual that is harder to learn than the original target.
+
+```{r lm-int}
+lm_int = lm_with_interaction()
+lm_int_xgb = REG.XGBOOST(name = 'lm_int_xgb', nrounds = 150, max_depth = 3, eta = 0.1,
+                         gradient_transformers = list(lm_int))
+lm_int_xgb$fit(Xtr, ytr)
+round(rbind(lm_int = score(lm_int), lm_int_boosted_by_xgb = score(lm_int_xgb)), 3)
+```
+
+## The order matters
+
+Boosting is not symmetric. Here xgboost is the base model and the linear model (with the interaction)
+learns its correction:
+
+```{r order}
+xgb_base   = REG.XGBOOST(name = 'xgb_base', nrounds = 150, max_depth = 3, eta = 0.1)
+xgb_lm_int = REG.STATS.LNR(name = 'xgb_lm_int', gradient_transformers = list(xgb_base), transformers = list(
+  MAP.RML.IDT(name = 'raw'), FET.RML.D2MUL(name = 'x1_x4', features.include = c('x1', 'x4'))))
+xgb_lm_int$fit(Xtr, ytr)
+order_table = rbind(lm_int = score(lm_int), xgb = score(xgb_base),
+                    lm_int_boosted_by_xgb = score(lm_int_xgb), xgb_boosted_by_lm_int = score(xgb_lm_int))
+round(order_table, 3)
+```
+
+A linear correction can only fix errors that are linear in its features. xgboost leaves some of those
+(the part of the interaction it has not found yet), so the linear model improves it, but it cannot touch
+the sine and the thresholds that xgboost fits only roughly, and it ends well behind the reverse order.
+The rigid model makes the better base, and the flexible model the better booster.
+
+## A chain of three algorithms
+
+A base model can have its own base model. Here the linear model is boosted by xgboost, and that pair is
+boosted by a support vector machine, which looks for smooth patterns that the trees left behind. The
+plain linear model is used, so that each stage has something to add:
+
+```{r chain}
+lm_1  = REG.STATS.LNR(name = 'lm_1')
+xgb_2 = REG.XGBOOST(name = 'xgb_2', nrounds = 150, max_depth = 3, eta = 0.1, gradient_transformers = list(lm_1))
+svm_3 = REG.E1071.SVM(name = 'svm_3', cost = 1, epsilon = 0.3, gradient_transformers = list(xgb_2))
+svm_3$fit(Xtr, ytr)    # fits lm_1, then xgb_2 on its residual, then svm_3 on the residual of both
+chain = rbind(`1. lm` = score(lm_1), `2. lm > xgb` = score(xgb_2), `3. lm > xgb > svm` = score(svm_3))
+round(chain, 3)
+```
+
+Each stage is a complete model, so the score after every stage comes for free. The SVM removes much
+of what the trees left. A radial kernel sees all columns at once, so unlike a tree it does not need a
+helpful first split to pick up the interaction. The residuals of the test rows against `x3` show what each stage removed:
+
+```{r chain-residuals, fig.height = 3}
+res = function(m) yte - m$predict(Xte)[[1]]
+par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+for(m in list(lm_1, xgb_2, svm_3)){
+  plot(Xte$x3, res(m), pch = 16, cex = 0.3, col = '#4c72b066', main = m$name, xlab = 'x3', ylab = 'residual', ylim = c(-6, 6))
+  abline(h = 0, col = 'grey40')
+}
+```
+
+## When the base model fits the training rows too well
+
+An unfitted gradient transformer is trained on the same rows as the model that boosts it, and the
+booster learns from the base model's residuals on those rows. If the base model memorises the training
+rows, those residuals are much smaller than its errors on new rows, and the booster learns from almost
+nothing. A random forest of deep trees is such a model:
+
+```{r overfit}
+rf_base = REG.RANGER.RF(name = 'rf_base', num.trees = 300, min.node.size = 2)
+rf_xgb  = REG.XGBOOST(name = 'rf_xgb', nrounds = 150, max_depth = 3, eta = 0.1, gradient_transformers = list(rf_base))
+rf_xgb$fit(Xtr, ytr)
+c(rf_residual_sd_train = sd(ytr - rf_base$predict(Xtr)[[1]]),
+  rf_residual_sd_test  = sd(yte - rf_base$predict(Xte)[[1]])) %>% round(3)
+round(rbind(rf = score(rf_base), rf_boosted_by_xgb = score(rf_xgb)), 3)
+```
+
+The forest's residuals on the training rows are about a third of its residuals on the test rows.
+xgboost still improves the forest, but it learns from residuals that understate the forest's errors, and
+the pair ends behind xgboost on its own. There are two remedies:
+
+* Use a base model that does not memorise its training rows: a linear model, a shallow tree, a
+  regularised model (for the forest, a larger `min.node.size`).
+* Fit the base model on other rows first. A fitted gradient transformer is used as it is, so the booster
+  then learns from residuals that look like the base model's errors on new data.
+
+```{r overfit-remedy}
+half = sample(length(ytr), length(ytr)/2)
+rf_first  = REG.RANGER.RF(name = 'rf_first', num.trees = 300, min.node.size = 2)
+rf_first$fit(Xtr[half, ], ytr[half])                  # base model fitted on half of the rows
+rf_xgb_2  = REG.XGBOOST(name = 'rf_xgb_2', nrounds = 150, max_depth = 3, eta = 0.1, gradient_transformers = list(rf_first))
+rf_xgb_2$fit(Xtr[-half, ], ytr[-half])                # booster fitted on the other half
+round(rbind(rf_on_half = score(rf_first), rf_on_half_boosted_by_xgb = score(rf_xgb_2)), 3)
+```
+
+The forest trained on half the rows is weaker on its own, but the pair is much better than before,
+because xgboost now learns from honest residuals. The same mechanism lets a model boost one trained
+elsewhere, for example a production model trained last year, or a model loaded with `model_load()`.
+
+## Several base models: ensembling gradient transformers
+
+A model can have several gradient transformers. Their predictions are combined row by row into one
+base prediction, and the model learns the correction to that combination. The combining function is
+`gradient_transformers_aggregator`, `mean` by default. It receives the base predictions of one row, in
+the order of the list, and returns one number.
+
+Three different algorithms as base models, combined, then boosted by xgboost:
+
+```{r ensemble}
+bases = function() list(REG.STATS.LNR(name = 'lm'),
+                        REG.E1071.SVM(name = 'svm', cost = 4, epsilon = 0.2),
+                        REG.RANGER.RF(name = 'rf', num.trees = 300, min.node.size = 25))
+mean_xgb = REG.XGBOOST(name = 'mean_xgb', nrounds = 100, max_depth = 3, eta = 0.05, gradient_transformers = bases())
+mean_xgb$fit(Xtr, ytr)
+base_scores = t(sapply(mean_xgb$gradient_transformers, score))
+rownames(base_scores) = sapply(mean_xgb$gradient_transformers, function(m) m$name)
+average = unlist(correlation(rowMeans(sapply(mean_xgb$gradient_transformers, function(m) m$predict(Xte)[[1]])), yte, metrics = metrics))
+round(rbind(base_scores, average_of_the_three = average, average_boosted_by_xgb = score(mean_xgb)), 3)
+```
+
+The weak linear model pulls the plain average of the three below the SVM on its own, and xgboost,
+boosting the average, takes it well past the SVM. The aggregator decides how much each base model counts:
+
+```{r aggregators}
+aggregators = list(
+  median   = median,
+  weighted = function(v) sum(c(0.1, 0.5, 0.4)*v),   # weights of lm, svm and rf
+  best     = function(v) v[2])                       # the svm only
+agg_scores = t(sapply(names(aggregators), function(a){
+  m = REG.XGBOOST(name = paste0(a, '_xgb'), nrounds = 100, max_depth = 3, eta = 0.05,
+                  gradient_transformers = bases(), gradient_transformers_aggregator = aggregators[[a]])
+  m$fit(Xtr, ytr)
+  score(m)
+}))
+round(rbind(mean = score(mean_xgb), agg_scores), 3)
+```
+
+A weighted sum can also be fitted rather than chosen: a linear regression with the base models as its
+**transformers** (not gradient transformers) learns the weights from the data. That is stacking, shown
+in `vignette("rml-ensembles-and-tools")`. A gradient transformer list can mix models and offset columns
+(next section).
+
+## A known baseline as an offset column
+
+A gradient transformer can also be the name of a column of `X`. Its values are used as the base
+prediction, so the model learns the correction to a number you already have: a formula from domain
+knowledge, last year's estimate, or the prediction of a model outside rml. Exclude the column from the
+features if it should only be the base:
+
+```{r offset}
+X_off = X
+X_off$baseline = 2*X$x1 - 1.5*X$x2 + 1   # a partial formula known in advance
+off_xgb = REG.XGBOOST(name = 'baseline_xgb', nrounds = 150, max_depth = 3, eta = 0.1,
+                      gradient_transformers = list('baseline'), features.exclude = 'baseline')
+off_xgb$fit(X_off[train, ], ytr)
+c(baseline_alone = unlist(correlation(X_off$baseline[-train], yte, metrics = 'mae')),
+  baseline_boosted_by_xgb = unlist(off_xgb$performance(X_off[-train, ], yte, metrics = 'mae'))) %>% round(3)
+```
+
+## Base and booster on different features
+
+Every model in a network has its own features. Giving the base model and the booster different columns
+makes the result an additive model: the linear model handles the columns with a linear effect and the
+interaction, and the booster only sees the columns it should explain. It cannot then pick up signal in
+the base model's columns, which keeps the model easy to explain: the effect of `x1` is read from the
+linear model's coefficients alone.
+
+```{r split-features}
+linear_part = REG.STATS.LNR(name = 'linear_part', transformers = list(
+  MAP.RML.IDT(name = 'linear_columns', features.include = c('x1', 'x2')),
+  FET.RML.D2MUL(name = 'x1_x4', features.include = c('x1', 'x4'))))
+tree_part = REG.XGBOOST(name = 'tree_part', nrounds = 150, max_depth = 3, eta = 0.1,
+                        features.include = c('x3', 'x5', 'age'),
+                        gradient_transformers = list(linear_part))
+tree_part$fit(Xtr, ytr)
+round(rbind(linear_part = score(linear_part), linear_part_boosted_by_tree_part = score(tree_part)), 3)
+round(coef(linear_part$objects$model), 2)
+```
+
+The coefficient of the `x1_X_x4` feature is the 1.5 of the true signal, and those of `x1` and `x2` are
+close to 2 and -1.5. The linear part is fitted first, on the target itself, and its estimates are right
+because the other parts of the signal do not depend on its columns; its intercept absorbs their
+average, and the booster fits the rest. (`FET.RML.D2MUL` also makes the squares `x1_X_x1` and `x4_X_x4`, whose
+coefficients are near 0.)
+
+## The same networks from a config
+
+`model_from_config()` builds a network from yaml or json, with `gradient_transformers` nested under the
+model that boosts them (see `vignette("rml-config-gallery")`). The chain and the ensemble above:
+
+```{r config}
+chain_cfg = "
+model:
+  class: REG.E1071.SVM
+  name: svm_3
+  cost: 1
+  epsilon: 0.3
+  gradient_transformers:
+  - class: REG.XGBOOST
+    name: xgb_2
+    nrounds: 150
+    max_depth: 3
+    eta: 0.1
+    gradient_transformers:
+    - class: REG.STATS.LNR
+      name: lm_1
+"
+ensemble_cfg = "
+model:
+  class: REG.XGBOOST
+  name: median_xgb
+  nrounds: 100
+  max_depth: 3
+  eta: 0.05
+  gradient_transformers_aggregator: median
+  gradient_transformers:
+  - {class: REG.STATS.LNR, name: lm}
+  - {class: REG.E1071.SVM, name: svm, cost: 4, epsilon: 0.2}
+  - {class: REG.RANGER.RF, name: rf, num.trees: 300, min.node.size: 25}
+"
+from_cfg = lapply(list(chain = chain_cfg, ensemble = ensemble_cfg), model_from_config)
+for(m in from_cfg){m$fit(Xtr, ytr)}
+round(t(sapply(from_cfg, score)), 3)
+```
+
+The aggregator is given by name in a config (`median`, `mean`, `max`, or any function R can find).
+
+## Summary
+
+```{r summary}
+summary_table = rbind(
+  `lm` = score(lm_1), `xgb (150 trees)` = score(xgb_base),
+  `lm boosted by xgb` = score(xgb_2), `lm > xgb > svm` = score(svm_3),
+  `mean(lm, svm, rf) boosted by xgb` = score(mean_xgb),
+  `lm with x1*x4 boosted by xgb` = score(lm_int_xgb),
+  `linear part + tree part` = score(tree_part),
+  `true signal` = unlist(correlation(signal[-train], yte, metrics = metrics)))
+round(summary_table[order(summary_table[, 'mae'], decreasing = TRUE), ], 3)
+```
+
+## Things to know
+
+* Every regressor supports gradient transformers. It is trained on `y - g` and predicts `g + f`. With
+  several gradient transformers, g is their combination by `gradient_transformers_aggregator`.
+* Fitting a model fits its unfitted gradient transformers on the same rows first. Fitted ones are used as
+  they are, so a base model can be trained on other rows, or earlier.
+* A base model that memorises its training rows leaves the booster little to learn. Prefer rigid or
+  regularised base models, or fit the base model on other rows.
+* `yin_transformer_function` (for example `log`) is applied before the residual is taken, so a model with
+  a log target boosts its base models on the log scale. Unfitted base models are trained on the
+  transformed target, so give them no target functions of their own. `yout_transformer_function` (for
+  example `exp`) is applied after g is added back.
+* Each stage is a full rml model: it can have its own transformers, features and settings, and its
+  score can be read on its own.
+* Classifiers boost on the log-odds scale and only some classifiers support it; see
+  `vignette("rml-gradient-boosting")`.

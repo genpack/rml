@@ -135,6 +135,9 @@ reg$fit(X_train, y_reg[train])
 reg$performance(X_test, y_reg[-train])
 ```
 
+`vignette("rml-regression")` compares the regressors of all supported packages, and
+`vignette("rml-regression-boosting")` shows how regressors boost one another.
+
 ## Saving and loading
 
 `model_save()` writes the model and the native files of Python-based models to a folder named after the

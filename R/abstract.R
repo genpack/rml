@@ -94,8 +94,8 @@ library(magrittr)
 #' }
 #' Target transformation and boosting:
 #' \describe{
-#'   \item{\code{yin_transformer_function}, \code{yin_transformer_arguments}}{Function (and extra argument) applied to \code{y} before training.}
-#'   \item{\code{yout_transformer_function}, \code{yout_transformer_arguments}}{Function (and extra argument) applied to the output.}
+#'   \item{\code{yin_transformer_function}, \code{yin_transformer_arguments}}{Function (and extra arguments: a single value or a list) applied to \code{y} before training.}
+#'   \item{\code{yout_transformer_function}, \code{yout_transformer_arguments}}{Function (and extra arguments: a single value or a list) applied to the output.}
 #'   \item{\code{gradient_transformers_aggregator}}{Function combining several gradient transformer outputs per row. Default \code{mean}.}
 #' }
 #' Cross-validation and metrics:
@@ -690,7 +690,7 @@ MODEL = setRefClass('MODEL',
 
     transform_yin = function(X, y){
       if(!is.null(config$yin_transformer_function)){
-        y = do.call(what = config$yin_transformer_function, args = list(y, config$yin_transformer_arguments))
+        y = apply_y_function(config$yin_transformer_function, y, config$yin_transformer_arguments)
       }
       if(length(gradient_transformers) > 0){
         attr(y, 'gradient') <- y_gradient(X, y)
@@ -708,7 +708,7 @@ MODEL = setRefClass('MODEL',
         }
       }
       if(!is.null(config$yout_transformer_function)){
-        Y = do.call(what = config$yout_transformer_function, args = list(Y, config$yout_transformer_arguments))
+        Y = apply_y_function(config$yout_transformer_function, Y, config$yout_transformer_arguments)
       }
       return(Y)
     },

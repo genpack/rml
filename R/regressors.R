@@ -44,7 +44,7 @@ REGRESSOR = setRefClass('REGRESSOR', contains = "MODEL",
      # so the input y needs to have the same transformation to be comparable to the original label.
      # if yout has transformer function as well, then yp is already transformed and should be compared to y directly not to the transformed y
      if(!is.null(config$yin_transformer_function) & is.null(config$yout_transformer_function)){
-       y = do.call(what = config$yin_transformer_function, args = list(y, config$yin_transformer_arguments))
+       y = apply_y_function(config$yin_transformer_function, y, config$yin_transformer_arguments)
      }
      correlation(yp, y, metrics = metrics, ...)
    },
@@ -320,3 +320,254 @@ REG.SKLEARN.XGB = setRefClass('REG.SKLEARN.XGB', contains = "REGRESSOR",
 #     object
 #   }
 # ))
+
+
+#' @title Decision tree regressor (rpart)
+#' @name REG.RPART.DT-class
+#' @aliases REG.RPART.DT
+#' @description
+#' Wraps \code{rpart::rpart} with \code{method = 'anova'} (a CART regression tree): every row gets the mean target of its leaf.
+#' Numeric features only. Feature importance is \code{variable.importance} of the tree.
+#'
+#' Inherits from \code{\link{REGRESSOR-class}}.
+#' @section Configuration:
+#' \describe{
+#'   \item{\code{max_depth}}{Maximum depth of the tree. Default 6.}
+#'   \item{\code{min_leaf}}{Minimum number of rows in a leaf. Default 20.}
+#'   \item{\code{cp}}{Complexity parameter: a split must improve the R-squared by this much. Default 0.001.}
+#' }
+#' Other parameters of \code{rpart::rpart.control} can be given by name.
+#' @examples
+#' X = data.frame(a = rnorm(300), b = runif(300))
+#' y = 2*X$a + sin(4*X$b) + rnorm(300, sd = 0.1)
+#' if(requireNamespace('rpart', quietly = TRUE)){
+#'   m = REG.RPART.DT(max_depth = 4)
+#'   m$fit(X, y)
+#'   head(m$predict(X))
+#' }
+#' @export REG.RPART.DT
+REG.RPART.DT = setRefClass('REG.RPART.DT', contains = 'REGRESSOR', methods = list(
+  initialize = function(...){
+    callSuper(...)
+    type             <<- 'Regressor'
+    description      <<- 'Decision Tree Regression'
+    package          <<- 'rpart'
+    package_language <<- 'R'
+    packages_required <<- c(packages_required, 'rpart')
+    config$max_depth <<- verify(config$max_depth, c('numeric', 'integer'), lengths = 1, default = 6)
+    config$min_leaf  <<- verify(config$min_leaf, c('numeric', 'integer'), lengths = 1, default = 20)
+    config$cp        <<- verify(config$cp, c('numeric', 'integer'), lengths = 1, default = 0.001)
+    if(is.empty(name)){name <<- 'RPRTREG' %>% paste0(sample(10000:99999, 1))}
+  },
+
+  model.fit = function(X, y){
+    assert(requireNamespace('rpart', quietly = TRUE), "Package 'rpart' not found!")
+    objects$features <<- objects$features %>% filter(fclass %in% c('numeric', 'integer'))
+    X = X[objects$features$fname] %>% na2zero
+    if(ncol(X) == 0){fit.distribution(X, y); return(NULL)}
+    ctrl_args = config[names(config) %^% setdiff(names(formals(rpart::rpart.control)), '...')]
+    ctrl_args$maxdepth  = config$max_depth
+    ctrl_args$minbucket = config$min_leaf
+    ctrl_args$cp        = config$cp
+    ctrl = do.call(rpart::rpart.control, ctrl_args)
+    objects$model <<- rpart::rpart(.y ~ ., data = cbind(X, .y = as.numeric(y)), method = 'anova', control = ctrl)
+    imp = objects$model$variable.importance
+    objects$features$importance <<- imp[objects$features$fname] %>% na2zero %>% unname
+  },
+
+  model.predict = function(X){
+    if(is.null(objects$model$frame)){return(predict.distribution(X))}
+    stats::predict(objects$model, X[objects$features$fname] %>% na2zero) %>% unname %>% as.data.frame
+  }
+))
+
+
+#' @title Support vector regression (e1071)
+#' @name REG.E1071.SVM-class
+#' @aliases REG.E1071.SVM
+#' @description
+#' Wraps \code{e1071::svm} with \code{type = 'eps-regression'}. Numeric features only. Features are scaled by
+#' \code{svm} itself (argument \code{scale}, default TRUE).
+#'
+#' Inherits from \code{\link{REGRESSOR-class}}.
+#' @section Configuration:
+#' Any argument of \code{e1071::svm}, for example:
+#' \describe{
+#'   \item{\code{kernel}}{\code{'radial'} (default), \code{'linear'}, \code{'polynomial'} or \code{'sigmoid'}.}
+#'   \item{\code{cost}}{Cost of constraint violation. Default 1.}
+#'   \item{\code{epsilon}}{Width of the insensitive tube. Default 0.1.}
+#'   \item{\code{gamma}}{Kernel coefficient. Default 1/(number of features).}
+#' }
+#' Training time grows faster than linearly with the number of rows.
+#' @examples
+#' X = data.frame(a = rnorm(300), b = runif(300))
+#' y = 2*X$a + sin(4*X$b) + rnorm(300, sd = 0.1)
+#' if(requireNamespace('e1071', quietly = TRUE)){
+#'   m = REG.E1071.SVM(cost = 4)
+#'   m$fit(X, y)
+#'   head(m$predict(X))
+#' }
+#' @export REG.E1071.SVM
+REG.E1071.SVM = setRefClass('REG.E1071.SVM', contains = 'REGRESSOR', methods = list(
+  initialize = function(...){
+    callSuper(...)
+    type             <<- 'Regressor'
+    description      <<- 'Support Vector Regression'
+    package          <<- 'e1071'
+    package_language <<- 'R'
+    packages_required <<- c(packages_required, 'e1071')
+    reserved_words   <<- c(reserved_words, 'sig_level', 'sfs.enabled', 'type')
+    if(is.empty(name)){name <<- 'SVMREG' %>% paste0(sample(10000:99999, 1))}
+  },
+
+  model.fit = function(X, y){
+    assert(requireNamespace('e1071', quietly = TRUE), "Package 'e1071' not found!")
+    objects$features <<- objects$features %>% filter(fclass %in% c('numeric', 'integer'))
+    X = X[objects$features$fname] %>% na2zero
+    if(ncol(X) == 0){fit.distribution(X, y); return(NULL)}
+    args = config %>% list.remove(reserved_words)
+    args = args[names(args) %^% names(formals(e1071:::svm.default))]
+    args$x = as.matrix(X); args$y = as.numeric(y); args$type = 'eps-regression'
+    objects$model <<- do.call(e1071::svm, args)
+    objects$features$importance <<- 1.0/nrow(objects$features)
+  },
+
+  model.predict = function(X){
+    if(!inherits(objects$model, 'svm')){return(predict.distribution(X))}
+    stats::predict(objects$model, X[objects$features$fname] %>% na2zero %>% as.matrix) %>% unname %>% as.data.frame
+  }
+))
+
+
+#' @title Elastic net regression (glmnet)
+#' @name REG.GLMNET.ENET-class
+#' @aliases REG.GLMNET.ENET
+#' @description
+#' Penalised linear regression with \code{glmnet::cv.glmnet}: lasso (\code{alpha = 1}, default), ridge (\code{alpha = 0})
+#' or a mix. The penalty is chosen by cross-validation. Numeric features only. Feature importance is the absolute
+#' coefficient of the standardised feature.
+#'
+#' Inherits from \code{\link{REGRESSOR-class}}.
+#' @section Configuration:
+#' \describe{
+#'   \item{\code{alpha}}{Mix of lasso (1) and ridge (0). Default 1.}
+#'   \item{\code{lambda_rule}}{\code{'lambda.min'} (default, the best cross-validated penalty) or \code{'lambda.1se'} (the largest penalty within one standard error of it).}
+#'   \item{\code{nfolds}}{Number of cross-validation folds. Default 5.}
+#' }
+#' Other arguments of \code{glmnet::glmnet} can be given by name.
+#' @examples
+#' X = data.frame(a = rnorm(300), b = runif(300), c = rnorm(300))
+#' y = 2*X$a + sin(4*X$b) + rnorm(300, sd = 0.1)
+#' if(requireNamespace('glmnet', quietly = TRUE)){
+#'   m = REG.GLMNET.ENET(alpha = 0.5)
+#'   m$fit(X, y)
+#'   head(m$predict(X))
+#' }
+#' @export REG.GLMNET.ENET
+REG.GLMNET.ENET = setRefClass('REG.GLMNET.ENET', contains = 'REGRESSOR', methods = list(
+  initialize = function(...){
+    callSuper(...)
+    type             <<- 'Regressor'
+    description      <<- 'Elastic Net Regression'
+    package          <<- 'glmnet'
+    package_language <<- 'R'
+    packages_required <<- c(packages_required, 'glmnet')
+    config$alpha       <<- verify(config$alpha, 'numeric', lengths = 1, domain = c(0, 1), default = 1)
+    config$lambda_rule <<- verify(config$lambda_rule, 'character', lengths = 1, domain = c('lambda.min', 'lambda.1se'), default = 'lambda.min')
+    config$nfolds      <<- verify(config$nfolds, c('numeric', 'integer'), lengths = 1, domain = c(3, Inf), default = 5)
+    reserved_words     <<- c(reserved_words, 'sig_level', 'sfs.enabled', 'lambda_rule', 'family')
+    if(is.empty(name)){name <<- 'ENETREG' %>% paste0(sample(10000:99999, 1))}
+  },
+
+  model.fit = function(X, y){
+    assert(requireNamespace('glmnet', quietly = TRUE), "Package 'glmnet' not found!")
+    objects$features <<- objects$features %>% filter(fclass %in% c('numeric', 'integer'))
+    X = X[objects$features$fname] %>% na2zero
+    if(ncol(X) < 2){
+      # glmnet needs at least two columns: fall back to lm
+      objects$model <<- stats::lm(.y ~ ., data = cbind(X, .y = as.numeric(y)))
+      objects$features$importance <<- 1.0
+      return(NULL)
+    }
+    args = config %>% list.remove(reserved_words)
+    args = args[names(args) %^% c(names(formals(glmnet::glmnet)), names(formals(glmnet::cv.glmnet)))]
+    args$x = as.matrix(X); args$y = as.numeric(y); args$family = 'gaussian'
+    objects$model <<- do.call(glmnet::cv.glmnet, args)
+    cf  = stats::coef(objects$model, s = config$lambda_rule)
+    cf  = cf[objects$features$fname, 1]
+    imp = abs(cf)*vapply(as.list(X), stats::sd, numeric(1))
+    objects$features$importance <<- unname(imp)
+    objects$coefficients <<- cf
+  },
+
+  model.predict = function(X){
+    X = X[objects$features$fname] %>% na2zero
+    if(inherits(objects$model, 'lm')){return(stats::predict(objects$model, X) %>% unname %>% as.data.frame)}
+    stats::predict(objects$model, newx = as.matrix(X), s = config$lambda_rule)[, 1] %>% unname %>% as.data.frame
+  }
+))
+
+
+#' @title Random forest regressor (ranger)
+#' @name REG.RANGER.RF-class
+#' @aliases REG.RANGER.RF
+#' @description
+#' Wraps \code{ranger::ranger}, a fast random forest. Numeric features only. Feature importance is the impurity
+#' (variance) decrease.
+#'
+#' Inherits from \code{\link{REGRESSOR-class}}.
+#' @section Configuration:
+#' Any argument of \code{ranger::ranger}, for example:
+#' \describe{
+#'   \item{\code{num.trees}}{Number of trees. Default 300.}
+#'   \item{\code{mtry}}{Number of features tried at each split. Default: square root of the number of features.}
+#'   \item{\code{min.node.size}}{Minimum number of rows in a leaf. Default 5.}
+#'   \item{\code{max.depth}}{Maximum depth. Default unlimited.}
+#'   \item{\code{num.threads}}{Threads used for training and prediction. Default 1, so results repeat with \code{set.seed}.}
+#' }
+#' @examples
+#' X = data.frame(a = rnorm(300), b = runif(300))
+#' y = 2*X$a + sin(4*X$b) + rnorm(300, sd = 0.1)
+#' if(requireNamespace('ranger', quietly = TRUE)){
+#'   m = REG.RANGER.RF(num.trees = 100)
+#'   m$fit(X, y)
+#'   head(m$predict(X))
+#' }
+#' @export REG.RANGER.RF
+REG.RANGER.RF = setRefClass('REG.RANGER.RF', contains = 'REGRESSOR', methods = list(
+  initialize = function(...){
+    callSuper(...)
+    type             <<- 'Regressor'
+    description      <<- 'Random Forest Regression'
+    package          <<- 'ranger'
+    package_language <<- 'R'
+    packages_required <<- c(packages_required, 'ranger')
+    config$num.trees   <<- verify(config$num.trees, c('numeric', 'integer'), lengths = 1, domain = c(1, Inf), default = 300)
+    config$num.threads <<- verify(config$num.threads, c('numeric', 'integer'), lengths = 1, domain = c(1, Inf), default = 1)
+    reserved_words     <<- c(reserved_words, 'sig_level', 'sfs.enabled')
+    if(is.empty(name)){name <<- 'RFREG' %>% paste0(sample(10000:99999, 1))}
+  },
+
+  model.fit = function(X, y){
+    assert(requireNamespace('ranger', quietly = TRUE), "Package 'ranger' not found!")
+    objects$features <<- objects$features %>% filter(fclass %in% c('numeric', 'integer'))
+    X = X[objects$features$fname] %>% na2zero
+    if(ncol(X) == 0){fit.distribution(X, y); return(NULL)}
+    args = config %>% list.remove(reserved_words)
+    args = args[names(args) %^% names(formals(ranger::ranger))]
+    if(is.null(args$importance)){args$importance = 'impurity'}
+    args$x = X; args$y = as.numeric(y); args$seed = sample.int(.Machine$integer.max, 1)
+    objects$model <<- do.call(ranger::ranger, args)
+    imp = try(ranger::importance(objects$model), silent = T)
+    if(!inherits(imp, 'try-error')){
+      objects$features$importance <<- unname(imp[objects$features$fname]) %>% na2zero
+    } else {
+      objects$features$importance <<- 1.0/nrow(objects$features)
+    }
+  },
+
+  model.predict = function(X){
+    if(!inherits(objects$model, 'ranger')){return(predict.distribution(X))}
+    stats::predict(objects$model, data = X[objects$features$fname] %>% na2zero, num.threads = config$num.threads)$predictions %>% as.data.frame
+  }
+))

@@ -151,7 +151,10 @@ that package installed; an error such as `there is no package called 'xgboost'` 
 | --- | --- |
 | `CLS.XGBOOST`, `REG.XGBOOST` | xgboost |
 | `CLS.KERAS.DNN` | keras, tensorflow |
-| `CLS.E1071.NB` | e1071 |
+| `CLS.E1071.NB`, `REG.E1071.SVM` | e1071 |
+| `CLS.RPART.DT`, `REG.RPART.DT` | rpart |
+| `REG.GLMNET.ENET` | glmnet |
+| `REG.RANGER.RF` | ranger |
 | `CLS.MLR` | mlr |
 | `CLS.HDPENREG.FLASSO` | HDPenReg |
 | `CLS.SPARKLYR.GBT`, `spark.*` functions | sparklyr |

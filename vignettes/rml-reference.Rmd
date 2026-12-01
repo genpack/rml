@@ -147,8 +147,13 @@ All classifiers are binary: they model the probability of class 1.
 | `REG.STATS.LNR` | stats | Linear regression with `lm`; drops collinear features. `sfs.enabled` runs stepwise feature selection. |
 | `REG.XGBOOST` | xgboost | `nrounds` (100) plus booster parameters. |
 | `REG.SKLEARN.XGB` | xgboost (Python) | `XGBRegressor` arguments. |
+| `REG.GLMNET.ENET` | glmnet | Lasso / ridge / elastic net with `cv.glmnet`: `alpha` (1), `lambda_rule` (`lambda.min`), `nfolds` (5). |
+| `REG.RPART.DT` | rpart | Regression tree: `max_depth` (6), `min_leaf` (20), `cp` (0.001). |
+| `REG.RANGER.RF` | ranger | Random forest: `num.trees` (300), `mtry`, `min.node.size`, `num.threads` (1). |
+| `REG.E1071.SVM` | e1071 | Support vector regression: `kernel` (`radial`), `cost`, `epsilon`, `gamma`. |
 
-Every regressor supports gradient transformers (it trains on the residual).
+Every regressor supports gradient transformers (it trains on the residual). See `vignette("rml-regression")`
+and `vignette("rml-regression-boosting")`.
 
 ## Transformers
 

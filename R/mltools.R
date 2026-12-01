@@ -320,7 +320,7 @@ na2median = function(X){
 #' @param x \code{vector or table} first vector. If a table or matrix is passed, correlation is measured for each column of the table.
 #' @param y \code{vector} second vector (must have the same number of elements/rows as vector/table \code{x})
 #' @param metrics \code{character} specifying which metrics you desire to be computed. Valid values are
-#' \code{pearson, log_loss, aurc, gini, tp, fn, fp, tn, tpr, fnr, fpr, tnr, ppv, fdr, npv, pt, ts, csi, ba, 
+#' \code{pearson, log_loss, aurc, gini, mae, rmse, medae, r_squared, mape, geo_mape, tp, fn, fp, tn, tpr, fnr, fpr, tnr, ppv, fdr, npv, pt, ts, csi, ba, 
 #' recall, sensitivity, hit_rate, miss_rate, f1, specificity, selectivity, fall_out, precision, accuracy, fmi, 
 #' informedness, markedness, mcc, for, lift, optsplit.chi, optsplit.f1}
 #' @param threshold \code{numeric} cut point turning \code{x} into binary predictions for threshold-based metrics (tp, f1, ...).
@@ -373,8 +373,12 @@ correlation = function(x, y, metrics = 'pearson', threshold = NULL, quantiles = 
       out[[metric]] <- log_loss(x, y)
     }
     
-    for(metric in metrics %^% c('mae', 'rmse', 'medae', 'r_squared', 'mape', 'geo_mape')){
+    for(metric in metrics %^% c('mae', 'rmse', 'medae', 'r_squared')){
       out[[metric]] <- do.call(what = metric, args = list(x,y))
+    }
+    # mape and geo_mape take (actual, pred): x is the prediction and y the actual value
+    for(metric in metrics %^% c('mape', 'geo_mape')){
+      out[[metric]] <- do.call(what = metric, args = list(y,x))
     }
 
     for(metric in metrics %^% c('accuracy_mae', 'accuracy_rmse', 'accuracy_medae')){

@@ -99,7 +99,7 @@ CLASSIFIER = setRefClass('CLASSIFIER', contains = "MODEL",
       # so the input y needs to have the same transformation to be comparable to the original label.
       # if yout has transformer function as well, then yp is already transformed and should be compared to y directly not to the transformed y
       if(!is.null(config$yin_transformer_function) & is.null(config$yout_transformer_function)){
-        y = do.call(what = config$yin_transformer_function, args = list(y, config$yin_transformer_arguments))
+        y = apply_y_function(config$yin_transformer_function, y, config$yin_transformer_arguments)
       }
       correlation(yp, y, metrics = metrics, ...)
     }
@@ -125,7 +125,7 @@ classifier_transform_yout = function(model, X, Y){
     for(i in numerics(Y)){Y[[i]] <- logit_inv(logit_fwd(Y[[i]]) + grad)}
   }
   if(!is.null(cfg$yout_transformer_function)){
-    Y = do.call(what = cfg$yout_transformer_function, args = list(Y, cfg$yout_transformer_arguments))
+    Y = apply_y_function(cfg$yout_transformer_function, Y, cfg$yout_transformer_arguments)
   }
   if(cfg[['return']] == 'logit'){
     for(i in numerics(Y)){Y[[i]] <- logit_fwd(Y[[i]])}

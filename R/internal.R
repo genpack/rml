@@ -222,3 +222,20 @@ network_dot = function(net, legend = TRUE, fontsize = 11, rankdir = 'LR'){
   }
   paste(c(lines, '}'), collapse = '\n')
 }
+
+# Applies a target (yin) or output (yout) transformer function. 'arguments' are extra arguments after the data:
+# NULL (none), a list (passed by name or position) or a single value (passed as the second argument).
+#' @title Apply a target or output transformer function
+#' @description
+#' Used for config \code{yin_transformer_function} / \code{yout_transformer_function} and their \code{_arguments}.
+#' @param fun Function or function name.
+#' @param y Data the function is applied to.
+#' @param arguments \code{NULL}, a \code{list} of extra arguments, or a single extra argument.
+#' @return The result of the function.
+#' @keywords internal
+#' @export
+apply_y_function = function(fun, y, arguments = NULL){
+  if(is.null(arguments)) return(do.call(what = fun, args = list(y)))
+  if(inherits(arguments, 'list')) return(do.call(what = fun, args = c(list(y), arguments)))
+  do.call(what = fun, args = list(y, arguments))
+}

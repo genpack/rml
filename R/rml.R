@@ -101,6 +101,16 @@
 # 2.2.3 (27 November 2026)  - Vignette 'rml-config-gallery': new section listing the R packages and Python modules it needs, with
 #                             install commands and a check of what is available.
 #
+# 2.3.0 (01 December 2026)  - New regressors: REG.RPART.DT (rpart tree), REG.E1071.SVM (support vector regression),
+#                             REG.GLMNET.ENET (lasso/ridge/elastic net with cv.glmnet) and REG.RANGER.RF (random forest).
+#                             glmnet and ranger added to Suggests.
+#                             Fixed: yin/yout_transformer_function crashed when no arguments were given (log(y, NULL));
+#                             arguments can now be a single value or a list (new helper apply_y_function()).
+#                             Fixed: metrics mape and geo_mape in correlation() divided by the prediction instead of
+#                             the actual value.
+#                             New vignettes 'rml-regression' (11: comparing regressors) and 'rml-regression-boosting'
+#                             (12: boosting regressors with gradient transformers). New tests in test-regressors.R.
+#
 # Versioning: x.y.z - increase z for a minor change or bug fix, y for a major change, x when features or packages are added.
 
 # Description for Roxygen

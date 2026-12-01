@@ -110,8 +110,8 @@ Feature elimination:
 }
 Target transformation and boosting:
 \describe{
-  \item{\code{yin_transformer_function}, \code{yin_transformer_arguments}}{Function (and extra argument) applied to \code{y} before training.}
-  \item{\code{yout_transformer_function}, \code{yout_transformer_arguments}}{Function (and extra argument) applied to the output.}
+  \item{\code{yin_transformer_function}, \code{yin_transformer_arguments}}{Function (and extra arguments: a single value or a list) applied to \code{y} before training.}
+  \item{\code{yout_transformer_function}, \code{yout_transformer_arguments}}{Function (and extra arguments: a single value or a list) applied to the output.}
   \item{\code{gradient_transformers_aggregator}}{Function combining several gradient transformer outputs per row. Default \code{mean}.}
 }
 Cross-validation and metrics:

@@ -1,0 +1,364 @@
+---
+title: "11. Regression: comparing regressors from R and Python packages"
+output:
+  rmarkdown::html_vignette:
+    fig_width: 7
+    fig_height: 4
+vignette: >
+  %\VignetteIndexEntry{11. Regression: comparing regressors from R and Python packages}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE)
+has = function(p) requireNamespace(p, quietly = TRUE)
+pkgs = c('xgboost', 'rpart', 'e1071', 'glmnet', 'ranger')
+run  = all(vapply(pkgs, has, logical(1)))
+has_pyxgb = run && has('reticulate') && isTRUE(try(reticulate::py_module_available('xgboost'), silent = TRUE))
+knitr::opts_chunk$set(eval = run)
+```
+
+```{r missing, echo = FALSE, eval = !run, results = 'asis'}
+cat("> This copy of the vignette was built without some of the R packages it needs (",
+    paste(pkgs[!vapply(pkgs, has, logical(1))], collapse = ', '),
+    "), so its code was not run. Install them and rebuild it to see the results.\n")
+```
+
+A regressor predicts a number. rml wraps regression algorithms from several packages in classes with
+the same interface as its classifiers: `fit(X, y)`, `predict(X)` and `performance(X, y)`. They can
+have transformers that build their features, they can be transformers of other models, and they can
+boost each other through `gradient_transformers` (see
+`vignette("rml-regression-boosting")`).
+
+This vignette trains every regressor on one problem, compares them, and shows the settings that matter
+for each one. It then improves a linear model with feature transformers, models a skewed target on the
+log scale, and writes a new regressor class in a few lines.
+
+## The regressors
+
+| Class | Package | Algorithm | Key arguments |
+| --- | --- | --- | --- |
+| `REG.STATS.LNR` | stats | Linear regression (`lm`) | `sfs.enabled` |
+| `REG.GLMNET.ENET` | glmnet | Lasso, ridge or elastic net, penalty chosen by cross-validation | `alpha`, `lambda_rule`, `nfolds` |
+| `REG.RPART.DT` | rpart | Regression tree (CART) | `max_depth`, `min_leaf`, `cp` |
+| `REG.RANGER.RF` | ranger | Random forest | `num.trees`, `mtry`, `min.node.size` |
+| `REG.E1071.SVM` | e1071 | Support vector regression | `kernel`, `cost`, `epsilon`, `gamma` |
+| `REG.XGBOOST` | xgboost | Gradient boosted trees | `nrounds`, `max_depth`, `eta`, booster parameters |
+| `REG.SKLEARN.XGB` | xgboost (Python) | `XGBRegressor` through reticulate | `XGBRegressor` arguments |
+
+All of them work on numeric columns. Categorical columns need an encoder as a transformer (see
+`vignette("rml-transformers")`). Missing values are replaced by 0, so impute them first if 0 is not a
+sensible value.
+
+```{r packages}
+library(rml)
+options(rml.verbose = 0)
+vapply(c(pkgs, 'rml'), function(p) as.character(packageVersion(p)), character(1))
+```
+
+## The data
+
+The target is a sum of five kinds of signal, plus noise with a standard deviation of 0.5:
+
+* a linear part in `x1` and `x2`,
+* a smooth curve in `x3`,
+* an interaction: the effect of `x1` depends on `x4`,
+* two thresholds: `age` above 60 and `x5` above 0.7,
+* three columns `z1`, `z2`, `z3` that have nothing to do with the target.
+
+```{r data}
+set.seed(2026)
+n = 6000
+X = data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n), x4 = rnorm(n), x5 = runif(n),
+               age = round(runif(n, 18, 80)), z1 = rnorm(n), z2 = rnorm(n), z3 = runif(n))
+signal = 2*X$x1 - 1.5*X$x2 +              # linear
+         3*sin(2*X$x3) +                  # smooth curve
+         1.5*X$x1*X$x4 +                  # interaction
+         2.5*(X$age > 60) + 1.5*(X$x5 > 0.7)  # thresholds
+y = signal + rnorm(n, sd = 0.5)
+train = sample(n, 4000)
+Xtr = X[train, ];  ytr = y[train]
+Xte = X[-train, ]; yte = y[-train]
+c(rows_train = length(ytr), rows_test = length(yte), sd_y = round(sd(y), 2))
+```
+
+## Scoring a regressor
+
+`performance(X, y, metrics)` predicts `X` and compares the prediction with `y` using
+`correlation()`. The default metric of a regressor is `mae`. These metrics are available for regression:
+
+| Metric | Meaning | Best |
+| --- | --- | --- |
+| `mae` | Mean absolute error | 0 |
+| `rmse` | Root mean squared error | 0 |
+| `medae` | Median absolute error | 0 |
+| `r_squared` | Share of the variance of `y` explained, `1 - SSE/SST` (negative when worse than the mean) | 1 |
+| `mape` | Mean absolute error relative to `y` (rows with `y = 0` are skipped) | 0 |
+| `pearson` | Correlation between prediction and `y` | 1 |
+
+Every model below is scored on the 2000 test rows. Two references frame the numbers: predicting the
+training mean for every row, and predicting the true signal, whose only error is the noise.
+
+```{r score}
+metrics = c('mae', 'rmse', 'r_squared')
+score = function(m) unlist(m$performance(Xte, yte, metrics = metrics))
+reference = rbind(
+  training_mean = unlist(correlation(rep(mean(ytr), length(yte)), yte, metrics = metrics)),
+  true_signal   = unlist(correlation(signal[-train], yte, metrics = metrics)))
+round(reference, 3)
+```
+
+## Linear regression
+
+`REG.STATS.LNR` fits `lm` on all numeric columns. It removes columns that are linear combinations of
+others, and its feature importance comes from the p-values of the coefficients.
+
+```{r lm}
+lm_model = REG.STATS.LNR(name = 'lm')
+lm_model$fit(Xtr, ytr)
+round(score(lm_model), 3)
+summary(lm_model$objects$model)$coefficients %>% round(3)
+```
+
+The linear model finds the linear part and the average effect of the thresholds, but it cannot bend
+for the sine in `x3` or for the interaction.
+
+## Elastic net
+
+`REG.GLMNET.ENET` adds a penalty on the size of the coefficients. `alpha = 1` (the default) is the
+lasso, which can set coefficients to exactly zero; `alpha = 0` is ridge. The penalty is chosen by
+`nfolds`-fold cross-validation on the training rows: `lambda_rule = 'lambda.min'` (default) takes the
+penalty with the lowest error, `'lambda.1se'` the largest penalty within one standard error of it,
+which gives a sparser model.
+
+```{r enet}
+lasso = REG.GLMNET.ENET(name = 'lasso', lambda_rule = 'lambda.1se')
+lasso$fit(Xtr, ytr)
+round(score(lasso), 3)
+round(lasso$objects$coefficients, 3)
+```
+
+The lasso drops the noise columns `z1`, `z2`, `z3`, and `x4`, which only matters through the
+interaction. On a problem with many useless columns this makes it a good first model. Here it scores
+slightly worse than `lm`: `lm` has enough rows to estimate the noise coefficients as near zero, and the
+penalty of `'lambda.1se'` shrinks the useful coefficients a little.
+
+## Regression tree
+
+`REG.RPART.DT` is a single CART tree: it splits the rows into boxes and predicts the mean of each box.
+`max_depth`, `min_leaf` (the fewest rows in a leaf) and `cp` (the least improvement in R-squared a split
+must make) control its size. A tree is easy to read and finds thresholds immediately, but its
+prediction is a step function.
+
+```{r tree}
+tree = REG.RPART.DT(name = 'tree', max_depth = 6, min_leaf = 20)
+tree$fit(Xtr, ytr)
+round(score(tree), 3)
+```
+
+## Random forest
+
+`REG.RANGER.RF` averages many trees grown on bootstrap samples, each split choosing from a random
+subset of `mtry` columns. Any argument of `ranger::ranger` can be passed. `num.threads` is 1 by default
+so a run repeats exactly after `set.seed()`; raise it to train faster.
+
+```{r rf}
+rf = REG.RANGER.RF(name = 'rf', num.trees = 300, mtry = 4, min.node.size = 5)
+rf$fit(Xtr, ytr)
+round(score(rf), 3)
+```
+
+## Support vector regression
+
+`REG.E1071.SVM` fits `e1071::svm` with `type = 'eps-regression'`: errors smaller than `epsilon` cost
+nothing, and `cost` sets how hard larger errors are pushed down. The radial kernel (default) makes it a
+smooth non-linear model. `svm` scales the columns itself, so no scaler is needed. Its training time
+grows faster than the number of rows, so it suits data sets of up to some tens of thousands of rows.
+
+```{r svm}
+svm = REG.E1071.SVM(name = 'svm', cost = 4, epsilon = 0.2)
+svm$fit(Xtr, ytr)
+round(score(svm), 3)
+```
+
+## XGBoost
+
+`REG.XGBOOST` trains gradient boosted trees with `xgboost::xgb.train`. `nrounds` is the number of trees,
+and any booster parameter (`max_depth`, `eta`, `subsample`, `min_child_weight`, `lambda`, ...) can be
+passed. The objective defaults to squared error.
+
+```{r xgb}
+xgb = REG.XGBOOST(name = 'xgb', nrounds = 400, max_depth = 4, eta = 0.05, subsample = 0.8)
+xgb$fit(Xtr, ytr)
+round(score(xgb), 3)
+```
+
+The same algorithm runs from Python with `REG.SKLEARN.XGB`, which wraps `xgboost.XGBRegressor`. It
+needs Python with the `xgboost` module, reachable through reticulate (see
+`vignette("rml-troubleshooting")`):
+
+```{r pyxgb, eval = has_pyxgb}
+pyxgb = REG.SKLEARN.XGB(name = 'pyxgb', n_estimators = 400L, max_depth = 4L, learning_rate = 0.05, subsample = 0.8)
+pyxgb$fit(Xtr, ytr)
+round(score(pyxgb), 3)
+```
+
+## Comparison
+
+```{r compare}
+models = list(lm = lm_model, lasso = lasso, tree = tree, rf = rf, svm = svm, xgb = xgb)
+if(has_pyxgb){models$pyxgb = pyxgb}
+results = t(sapply(models, function(m) c(score(m), fit_seconds = m$objects$fitting_duration)))
+results = rbind(results, cbind(reference, fit_seconds = NA))
+round(results[order(results[, 'mae'], decreasing = TRUE), ], 3)
+```
+
+```{r compare-chart, fig.height = 3.5}
+r = results[order(results[, 'mae']), ]
+par(mar = c(4, 8, 1, 1))
+barplot(rev(r[, 'mae']), horiz = TRUE, las = 1, col = '#4c72b0', border = NA, xlim = c(0, 3.5),
+        xlab = 'Test MAE (lower is better)')
+```
+
+The ensembles of trees and the SVM beat the linear models by a wide margin, and xgboost comes
+closest to the noise floor set by the true signal. The single tree is the weakest of the non-linear
+models: its steps are too coarse for the smooth parts of the signal.
+
+### Where each model makes its errors
+
+Plotting the test residuals against `x3` shows what the linear model misses: the sine is left in its
+residuals. xgboost removes most of it.
+
+```{r residuals, fig.height = 3.5}
+res = function(m) yte - m$predict(Xte)[[1]]
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+plot(Xte$x3, res(lm_model), pch = 16, cex = 0.4, col = '#4c72b088', main = 'lm', xlab = 'x3', ylab = 'residual', ylim = c(-6, 6))
+plot(Xte$x3, res(xgb), pch = 16, cex = 0.4, col = '#dd845288', main = 'xgb', xlab = 'x3', ylab = 'residual', ylim = c(-6, 6))
+```
+
+### Feature importance
+
+After fitting, `objects$features` holds the columns a model used and their importance. Each package
+measures importance differently (p-values for `lm`, absolute standardised coefficients for the lasso,
+variance reduction for the trees and the forest, gain for xgboost; the SVM has none), so compare the
+ranking rather than the values. Scaled to a maximum of 1:
+
+```{r importance}
+imp = sapply(list(lm = lm_model, lasso = lasso, tree = tree, rf = rf, xgb = xgb), function(m){
+  v = setNames(m$objects$features$importance, m$objects$features$fname)[colnames(X)]
+  round(v/max(v, na.rm = TRUE), 2)
+})
+imp
+```
+
+All models agree that `x1` is the most important column and that `z1`, `z2` and `z3` do not matter.
+The importance of `lm` only says whether a coefficient is significant, so every useful column gets 1.
+The trees rank `x3` near the top, while the lasso gives it little weight: its effect is mostly not
+linear. Only the trees use `x4`, whose effect comes through the interaction with `x1`.
+
+## Better features for a linear model
+
+A linear model can only use the features it is given. Its transformers can give it more: here
+`FET.RML.D2MUL` multiplies pairs of columns, which gives the model the `x1*x4` interaction, and
+`FNT.RML.POLY` adds powers of `x3` (only the first terms of the sine can be caught this way).
+`MAP.RML.IDT` passes columns through unchanged: the original columns, and two indicator columns for the
+thresholds, which are added to the data first.
+
+```{r lm-features}
+add_cuts = function(X) cbind(X, age_60 = as.numeric(X$age > 60), x5_07 = as.numeric(X$x5 > 0.7))
+Xtr_c = add_cuts(Xtr); Xte_c = add_cuts(Xte)
+lm_rich = REG.STATS.LNR(name = 'lm_rich', transformers = list(
+  MAP.RML.IDT(name = 'raw', features.include = c('x1', 'x2', 'x3', 'x4', 'x5', 'age', 'age_60', 'x5_07')),
+  FET.RML.D2MUL(name = 'products', features.include = c('x1', 'x4')),
+  FNT.RML.POLY(name = 'x3_powers', features.include = 'x3', n_terms = 5)))
+lm_rich$fit(Xtr_c, ytr)
+round(unlist(lm_rich$performance(Xte_c, yte, metrics = metrics)), 3)
+```
+
+With the right features, the linear model is far better than with the raw columns. It is also easy to
+read: every coefficient belongs to a named feature. Finding such features by hand is not always
+possible; `vignette("rml-regression-boosting")` shows another way to combine a linear model with trees.
+
+## A skewed, positive target
+
+Prices, amounts and durations are positive and skewed: a few rows are much larger than the rest. A
+model that minimises squared error is pulled towards those rows. Fitting on the log scale and
+converting back works better. `yin_transformer_function` is applied to `y` before training and
+`yout_transformer_function` to the prediction:
+
+```{r log-target}
+amount = exp(0.5 + 0.6*X$x1 - 0.4*X$x2 + 0.5*sin(2*X$x3) + rnorm(n, sd = 0.3))
+summary(amount)
+lm_amount     = REG.STATS.LNR(name = 'lm_amount')
+lm_log_amount = REG.STATS.LNR(name = 'lm_log_amount', yin_transformer_function = 'log', yout_transformer_function = 'exp')
+lm_amount$fit(Xtr, amount[train])
+lm_log_amount$fit(Xtr, amount[train])
+rbind(raw_scale = unlist(lm_amount$performance(Xte, amount[-train], metrics = c('mae', 'medae', 'mape'))),
+      log_scale = unlist(lm_log_amount$performance(Xte, amount[-train], metrics = c('mae', 'medae', 'mape')))) %>% round(3)
+```
+
+Both functions can be given as a function or its name. Extra arguments go in
+`yin_transformer_arguments` and `yout_transformer_arguments`, as a single value (passed as the second
+argument) or a list, for example `yin_transformer_function = 'log', yin_transformer_arguments = list(base = 10)`.
+When only `yin_transformer_function` is given, the model predicts on the transformed scale, and
+`performance()` applies the same function to `y` before comparing.
+
+## Cross-validation
+
+`performance.cv(X, y)` refits a copy of the model on random splits of the rows and returns the score of
+each split on its held-out part. The number and size of the splits are set by `cv.ntest` (5) and
+`cv.test_ratio` (0.2):
+
+```{r cv}
+cv = REG.XGBOOST(name = 'xgb_cv', nrounds = 400, max_depth = 4, eta = 0.05, subsample = 0.8)
+unlist(cv$performance.cv(Xtr, ytr)) %>% round(3)
+```
+
+## Writing your own regressor
+
+Any algorithm can become an rml regressor. Inherit from `REGRESSOR` and write two methods:
+`model.fit(X, y)` stores what the model learns in `objects`, and `model.predict(X)` returns a
+`data.frame` with one column. rml does the rest: transformers, feature selection, gradient transformers,
+target transformations and scoring. Here is a k-nearest-neighbour regressor in base R:
+
+```{r custom}
+REG.MY.KNN = setRefClass('REG.MY.KNN', contains = 'REGRESSOR', methods = list(
+  initialize = function(...){
+    callSuper(...)
+    description <<- 'k-nearest neighbours'
+    package     <<- 'base'
+    if(is.null(config$k)){config$k <<- 15}
+  },
+  model.fit = function(X, y){
+    X = as.matrix(X[objects$features$fname])
+    objects$center <<- colMeans(X); objects$scale <<- apply(X, 2, sd)
+    objects$X <<- scale(X, objects$center, objects$scale); objects$y <<- y
+  },
+  model.predict = function(X){
+    X = scale(as.matrix(X[objects$features$fname]), objects$center, objects$scale)
+    # squared distances to every training row, then the mean target of the k closest
+    d = outer(rowSums(X^2), rowSums(objects$X^2), '+') - 2*X %*% t(objects$X)
+    data.frame(knn = apply(d, 1, function(v) mean(objects$y[order(v)[sequence(config$k)]])))
+  }
+))
+knn = REG.MY.KNN(name = 'knn', k = 15, features.include = c('x1', 'x2', 'x3', 'x4', 'x5', 'age'))
+knn$fit(Xtr, ytr)
+round(score(knn), 3)
+```
+
+The new class can now be a transformer or a gradient transformer of any other rml model, and other
+models can boost it.
+
+## Things to know
+
+* Every regressor works with gradient transformers: it learns the residual of its base models. See
+  `vignette("rml-regression-boosting")`.
+* Missing values are replaced by 0 in all the regressors above. Impute them first, or use
+  `pp.mask_missing_values`.
+* The regressors use numeric and integer columns only. Encode categorical columns with a transformer
+  such as `ENC.RML.TE` or `ENC.FASTDUMMIES.OHE`.
+* `REG.STATS.LNR` and the lasso are fast and readable but miss non-linear signal unless their
+  transformers provide it. Tree ensembles and SVMs find it themselves.
+* `REG.E1071.SVM` gets slow above some tens of thousands of rows; `REG.RANGER.RF` and `REG.XGBOOST`
+  scale to much larger data, and both can use several threads (`num.threads`, `nthread`).
