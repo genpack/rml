@@ -47,6 +47,9 @@ ENS.RML.BS = setRefClass('ENS.RML.BS', contains = "CLASSIFIER",
        reserved_words      <<- c(reserved_words, 'model_class', 'model_config', 'pupils')
      },
      
+     # combines binary pupils, so it cannot be trained one class at a time
+     supports_one_vs_rest = function(){FALSE},
+
      # Output columns of the classifier transformers
      find_pupils = function(columns){
        pupils = c()
@@ -119,6 +122,9 @@ ENS.RML.AGGR = setRefClass('ENS.RML.AGGR', contains = "CLASSIFIER",
        assert(match.fun(config$aggregator) %>% inherits('function'), paste(config$aggregator, 'is not a function!'))
      },
      
+     # aggregates the probabilities of binary pupils, so it cannot be trained one class at a time
+     supports_one_vs_rest = function(){FALSE},
+
      model.fit = function(X, y){
        objects$features <<- objects$features %>% filter(fclass %in% c('numeric', 'integer'))
        X = X[objects$features$fname]

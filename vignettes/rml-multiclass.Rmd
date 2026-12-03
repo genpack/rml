@@ -1,0 +1,187 @@
+---
+title: "14. Multi-class classification"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{14. Multi-class classification}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+needed = c("xgboost", "glmnet", "ranger", "rpart", "nnet")
+has_all = all(vapply(needed, requireNamespace, logical(1), quietly = TRUE))
+knitr::opts_chunk$set(eval = has_all)
+options(rml.verbose = 0)
+```
+
+```{r, echo = FALSE, eval = !has_all, results = 'asis'}
+cat("> This vignette needs packages", paste(needed, collapse = ", "), "to run its code.\n")
+```
+
+Every rml classifier handles binary and multi-class targets. The number of classes is found from `y` when
+the model is fitted:
+
+* **Binary** targets (0/1, logical, or any two labels such as `'no'`/`'yes'`) give one output column, the
+  probability of class 1 (the second label), exactly as before.
+* **Multi-class** targets (three labels or more, as a factor, character or numeric vector) give one
+  column per class, named `<model>_probs_<class>`.
+
+Algorithms that support multi-class targets are trained once on all classes. Any other classifier, including
+your own, is trained **one-vs-rest**: one binary model per class, with the probabilities normalised to sum to 1.
+
+| Multi-class support | Classes |
+| --- | --- |
+| Native, with gradient transformers | `CLS.XGBOOST`, `CLS.STATS.LR` (multinomial, `nnet`), `CLS.GLMNET.ENET`, `CLS.KERAS.DNN` |
+| Native | `CLS.RANGER.RF`, `CLS.RPART.DT`, `CLS.E1071.NB`, all `CLS.SKLEARN*` classes |
+| One-vs-rest | any other classifier (for example `CLS.HDPENREG.FLASSO`, `CLS.SPARKLYR.GBT`, your own classes) |
+
+The vectors `mc_supporting_classifiers` and `mc_gb_supporting_classifiers` hold the first two groups.
+
+## Data
+
+Three classes drawn from a softmax of linear and nonlinear scores:
+
+```{r, message = FALSE}
+library(rml)
+set.seed(7)
+n = 3000
+X = data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = runif(n), x4 = rnorm(n))
+S = cbind(0, 1.2*X$x1 - X$x2, - X$x1 + 2*(X$x3 > 0.5) + 1.5*X$x2*X$x4)
+P = exp(S)/rowSums(exp(S))
+y = factor(apply(P, 1, function(p) sample(c('low', 'mid', 'high'), 1, prob = p)), levels = c('low', 'mid', 'high'))
+table(y)
+train = sample(n, 2000)
+Xtr = X[train, ]; ytr = y[train]; Xte = X[-train, ]; yte = y[-train]
+```
+
+## Fitting and predicting
+
+A multi-class model is used like a binary one:
+
+```{r}
+xgb = CLS.XGBOOST(name = 'xgb', nrounds = 60, max_depth = 3, eta = 0.1)
+xgb$fit(Xtr, ytr)
+xgb$type
+head(xgb$predict(Xte), 3)
+```
+
+The `return` setting chooses the output:
+
+* `'probs'` (default): one probability column per class;
+* `'logit'`: softmax margins, the log-probabilities centred to mean zero on each row;
+* `'class'`: one column holding the most likely label, with the type of the original labels.
+
+```{r}
+xgb$config$return = 'logit'
+head(xgb$predict(Xte), 3)
+xgb$config$return = 'class'
+table(predicted = xgb$predict(Xte)[[1]], actual = yte)
+xgb$config$return = 'probs'
+```
+
+`predict_probs()` always returns the probabilities, with columns named by class.
+
+## Scoring
+
+`performance()` scores a multi-class model with `multiclass_performance()`: `'accuracy'`, `'log_loss'`
+(the default), `'brier'`, `'f1'` (macro), `'auc'` (macro one-vs-rest) and `'gini'` (`2*auc - 1`).
+
+```{r}
+models = list(
+  CLS.STATS.LR(name = 'multinom'),
+  CLS.GLMNET.ENET(name = 'enet', alpha = 0.5),
+  CLS.RANGER.RF(name = 'rf', num.trees = 300, min.node.size = 10),
+  CLS.RPART.DT(name = 'tree', max_depth = 5),
+  xgb
+)
+scores = lapply(models, function(m){
+  m$fit(Xtr, ytr)
+  unlist(m$performance(Xte, yte, metrics = c('accuracy', 'log_loss', 'auc')))
+})
+round(do.call(rbind, scores) %>% `rownames<-`(sapply(models, function(m) m$name)), 3)
+```
+
+## One-vs-rest for any classifier
+
+A classifier that only handles binary targets gets one binary model per class. Here is a minimal class of
+our own, a `glm` logistic regression, trained on the three classes:
+
+```{r}
+MY.LOGIT = setRefClass('MY.LOGIT', contains = 'CLASSIFIER', methods = list(
+  model.fit = function(X, y){objects$model <<- stats::glm(y ~ ., data = cbind(X, y = y), family = stats::binomial)},
+  model.predict = function(X){data.frame(p = stats::predict(objects$model, X, type = 'response'))}
+))
+ovr = MY.LOGIT(name = 'ovr')
+ovr$fit(Xtr, ytr)
+length(ovr$objects$model)   # one glm per class
+ovr$performance(Xte, yte, metrics = c('accuracy', 'log_loss'))
+```
+
+If your algorithm handles multi-class targets itself, override `supports_multiclass()` to return `TRUE`:
+`model.fit()` then receives the labels coded `0, 1, ..., K-1` (the order of `objects$classes`) and
+`model.predict()` must return a K-column probability matrix.
+
+## Boosting in softmax space
+
+For a multi-class model, gradient transformers work as in multi-class gradient boosting: the base model's
+softmax margins (one per class) are the starting point, and the boosting model learns a correction for each
+class. Its output is `softmax(base margins + correction)`. The base model must be a multi-class classifier with
+the same classes, or a set of K margin columns of `X`.
+
+A multinomial logistic regression boosted by xgboost:
+
+```{r}
+lr  = CLS.STATS.LR(name = 'lr')
+lrx = CLS.XGBOOST(name = 'lr_xgb', nrounds = 60, max_depth = 2, eta = 0.1, gradient_transformers = list(lr))
+lrx$fit(Xtr, ytr)
+c(lr = lr$performance(Xte, yte), lr_boosted_by_xgb = lrx$performance(Xte, yte))
+```
+
+And the other way round, xgboost boosted by an elastic net that learns a linear correction (as an offset):
+
+```{r}
+xg  = CLS.XGBOOST(name = 'xg', nrounds = 40, max_depth = 3, eta = 0.1)
+xge = CLS.GLMNET.ENET(name = 'xg_enet', gradient_transformers = list(xg))
+xge$fit(Xtr, ytr)
+c(xgb = xg$performance(Xte, yte), xgb_boosted_by_enet = xge$performance(Xte, yte))
+```
+
+Several gradient transformers are combined cell by cell with `gradient_transformers_aggregator` (default
+`mean`) before boosting. Classifiers outside `mc_gb_supporting_classifiers` refuse gradient transformers on a
+multi-class target.
+
+## Multi-class models as transformers
+
+A multi-class classifier used as a transformer gives one feature per class. Here a small xgboost model feeds
+its three softmax margins (`return = 'logit'`), together with the original features, to a multinomial regression.
+The transformer is trained on the same rows as the model using it, so keep it simple: a transformer that
+memorises the training data (such as a deep random forest) makes its features look better than they are.
+
+```{r}
+stack = CLS.STATS.LR(name = 'stack',
+                     transformers = list(CLS.XGBOOST(name = 'xgb_t', nrounds = 30, max_depth = 2, eta = 0.1, return = 'logit'),
+                                         MAP.RML.IDT(name = 'raw')))
+stack$fit(Xtr, ytr)
+stack$objects$features$fname
+stack$performance(Xte, yte, metrics = c('accuracy', 'log_loss'))
+```
+
+The same works across labels: a multi-class model can be a transformer of a binary classifier (or regressor)
+trained on another target, and binary models can feed a multi-class one.
+
+```{r}
+is_high = as.numeric(ytr == 'high')
+bin = CLS.XGBOOST(name = 'is_high', nrounds = 30, max_depth = 2,
+                  transformers = list(CLS.GLMNET.ENET(name = 'enet_t'), MAP.RML.IDT(name = 'raw2')))
+bin$fit(Xtr, is_high)
+bin$performance(Xte, as.numeric(yte == 'high'), metrics = 'gini')
+```
+
+## Good to know
+
+* Set `classes` (for example `classes = c('low', 'mid', 'high')`) when a training sample may miss a class,
+  such as in small cross-validation splits; the model then always returns all the columns.
+* Row sampling by class ratio (`smp.class_ratio`) needs a binary target; `smp.num_rows` and
+  `smp.sample_ratio` work with any target.
+* `threshold` and `threshold_determination` apply to binary models only.

@@ -119,7 +119,10 @@ xgb_dmatrix = function(X, label = NULL, base_margin = NULL){
   storage.mode(X) <- 'double'
   args = list(data = X)
   if(!is.null(label)){args$label <- label}
-  if(!is.null(base_margin)){args$base_margin <- as.numeric(base_margin)}
+  if(!is.null(base_margin)){
+    # multi-class margins (one column per class) go row by row: the K margins of each row next to each other
+    args$base_margin <- chif(is.null(dim(base_margin)), as.numeric(base_margin), as.numeric(t(as.matrix(base_margin))))
+  }
   do.call(xgboost::xgb.DMatrix, args)
 }
 
@@ -178,7 +181,7 @@ python_args = function(config, reserved_words = character()){
 
 # Colours of node types in network charts, shared by all plotters of plot.network()
 # Each known type has a fixed colour, so a type looks the same in every chart.
-network_type_colors = c('Data' = '#F2A7B5', 'Prediction' = '#D6B4F0', 'Binary Classifier' = '#E8B06B', 'Classifier' = '#E8B06B',
+network_type_colors = c('Data' = '#F2A7B5', 'Prediction' = '#D6B4F0', 'Binary Classifier' = '#E8B06B', 'Classifier' = '#E8B06B', 'Multi-class Classifier' = '#E89A6B',
                         'Regressor' = '#E8C76B', 'Abstract Regressor' = '#E8C76B', 'Ensembler' = '#9FD18B', 'Encoder' = '#7FCDBB',
                         'Mapper' = '#A6C8E8', 'Binner' = '#C2B280', 'Feature Generator' = '#B3B3E6', 'Function Transformer' = '#F0D98C',
                         'Transformer' = '#CCCCCC', 'Taylor Booster' = '#E3A68F')

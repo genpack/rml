@@ -1253,7 +1253,7 @@ evaluate_features = function(X, y, metrics = 'gini', extra_info = T, ...){
 #' Names of the classifier classes that can have gradient transformers, i.e. boost a base model (see the gradient boosting vignette).
 #' @format \code{character} vector.
 #' @export
-gb_supporting_classifiers = c('CLS.XGBOOST', 'CLS.KERAS.DNN', 'CLS.STATS.LR')
+gb_supporting_classifiers = c('CLS.XGBOOST', 'CLS.KERAS.DNN', 'CLS.STATS.LR', 'CLS.GLMNET.ENET')
 ##
 add_classifier = function(input = list(fetlog = NULL, modlog = data.frame(), modlist = list()),
                           templates = default_templates,

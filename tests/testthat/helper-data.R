@@ -19,3 +19,16 @@ gini = function(score, y) 2*rml:::auc_binary(score, y) - 1
 has_python_module = function(module){
   requireNamespace('reticulate', quietly = TRUE) && reticulate::py_module_available(module)
 }
+
+# Synthetic three-class data: classes 'a', 'b', 'c' drawn from a softmax of linear and nonlinear scores
+make_multiclass_data = function(n = 900, seed = 3){
+  set.seed(seed)
+  X = data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = runif(n), x4 = rnorm(n))
+  S = cbind(0, 1.2*X$x1 - X$x2, - X$x1 + 2*(X$x3 > 0.5) + 0.8*X$x2*X$x4)
+  P = exp(S)/rowSums(exp(S))
+  y = factor(apply(P, 1, function(p) sample(c('a', 'b', 'c'), 1, prob = p)), levels = c('a', 'b', 'c'))
+  list(X = X, y = y)
+}
+
+# plain numeric matrix without dimnames, to compare predictions
+mat = function(x){x = as.matrix(x); dimnames(x) <- NULL; x}

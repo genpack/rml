@@ -40,3 +40,15 @@ test_that("CLS.SKLEARN.LR accepts max_iter as a double and defaults to 1000", {
   knn$fit(d$X, d$y)
   expect_true(knn$fitted)
 })
+
+test_that("sklearn classifiers return one column per class for multi-class targets", {
+  skip_if_not(has_python_module('sklearn'), 'scikit-learn not available')
+  d = make_multiclass_data()
+  m = CLS.SKLEARN.LR(name = 'sk', verbose = 0)
+  m$fit(d$X, d$y)
+  p = m$predict(d$X)
+  expect_equal(colnames(p), paste0('sk_probs_', c('a', 'b', 'c')))
+  expect_equal(unname(rowSums(p)), rep(1, nrow(p)), tolerance = 1e-6)
+  expect_gt(m$performance(d$X, d$y, metrics = 'accuracy'), 0.6)
+  expect_error(CLS.SKLEARN.DT(name = 'g', gradient_transformers = list(CLS.STATS.LR()), verbose = 0)$fit(d$X, d$y), 'multi-class target')
+})

@@ -1,30 +1,56 @@
 #' @include transformers.R
 
-#' @title Abstract base class of binary classifiers
+#' @title Abstract base class of classifiers
 #' @name CLASSIFIER-class
 #' @aliases CLASSIFIER
 #' @description
-#' All rml classifiers are binary: \code{model.predict()} returns the probability of class 1, and the
-#' \code{return} setting converts it to log-odds or 0/1 classes. When the classifier has gradient
-#' transformers their output (log-odds) is added before that conversion. Inherit from this class to write
-#' your own classifier: implement \code{model.fit(X, y)} and \code{model.predict(X)}.
+#' Base class of all rml classifiers, binary and multi-class. The number of classes is found from the target \code{y}
+#' when the model is fitted:
+#' \itemize{
+#'   \item \strong{Binary} (0/1, logical, or any target with two labels): \code{model.predict()} returns the probability of class 1
+#'     (the second label), and the \code{return} setting converts it to log-odds or 0/1 classes. Gradient transformer output
+#'     (log-odds) is added before that conversion.
+#'   \item \strong{Multi-class} (three labels or more, given as a factor, character or numeric vector): the model returns one
+#'     column per class, \code{<name>_probs_<class>}. With \code{return = 'logit'} the columns are softmax margins (log-probabilities
+#'     centred to mean zero per row); with \code{return = 'class'} there is one column holding the most likely label.
+#'     Gradient transformers must be multi-class classifiers with the same classes (or a set of margin columns, one per class):
+#'     their margins are added in softmax space, so the model learns a correction on top of them, as with multi-class gradient boosting.
+#' }
+#' Algorithms that support multi-class targets themselves (see \code{\link{mc_supporting_classifiers}}) are trained once on all classes.
+#' Any other classifier is trained one-vs-rest: one binary model per class, whose probabilities are normalised to sum to 1.
+#'
+#' Inherit from this class to write your own classifier: implement \code{model.fit(X, y)} and \code{model.predict(X)}.
+#' For a multi-class target \code{model.fit()} receives \code{y} coded as \code{0, 1, ..., K-1} (the position of the label in
+#' \code{objects$classes}, minus one). If your algorithm handles that natively, override \code{supports_multiclass()} to return TRUE and
+#' return a K-column probability matrix from \code{model.predict()}; otherwise do nothing and one-vs-rest is used.
 #' @section Configuration:
 #' Arguments specific to this class (see \code{\link{MODEL-class}} for arguments shared by all models):
 #' \describe{
 #'   \item{\code{return}}{\code{'probs'} (default), \code{'logit'} or \code{'class'}.}
 #'   \item{\code{return_type_in_output}}{Add the return type to the output column name. Default TRUE.}
-#'   \item{\code{threshold}}{Probability threshold for \code{return = 'class'}. Default 0.5.}
-#'   \item{\code{threshold_determination}}{\code{'set_as_config'} (default), \code{'maximum_f1'}, \code{'maximum_chi'} or \code{'label_rate_quantile'}: how the threshold is chosen on the training data.}
+#'   \item{\code{classes}}{Optional vector of class labels, in the order of the output columns. By default the levels of a factor target,
+#'     or the sorted unique values of any other target. Set it when a training sample may miss a class.}
+#'   \item{\code{threshold}}{Probability threshold for \code{return = 'class'} (binary only). Default 0.5.}
+#'   \item{\code{threshold_determination}}{\code{'set_as_config'} (default), \code{'maximum_f1'}, \code{'maximum_chi'} or \code{'label_rate_quantile'}: how the threshold is chosen on the training data (binary only).}
 #'   \item{\code{metric}}{Main metric, default \code{'gini'} (\code{'f1'} for class output).}
-#'   \item{\code{metrics}}{Default metrics of \code{performance()}, default \code{'pearson'}.}
+#'   \item{\code{metrics}}{Default metrics of \code{performance()}: \code{'pearson'} for binary models, \code{'log_loss'} for multi-class models (see \code{\link{multiclass_performance}}).}
 #'   \item{\code{sig_level}}{Significance level used by some subclasses. Default 0.1.}
 #' }
 #' @section Methods:
 #' \describe{
-#'   \item{\code{predict_probs(X)}}{Probabilities of class 1 as a vector, whatever \code{return} is set to.}
+#'   \item{\code{predict_probs(X)}}{Class probabilities whatever \code{return} is set to: a vector (probability of class 1) for binary models,
+#'     a \code{data.frame} with one column per class for multi-class models.}
+#'   \item{\code{is_multiclass()}}{TRUE once the model is fitted on a target with more than two classes.}
+#'   \item{\code{supports_multiclass()}, \code{supports_multiclass_gradient_transformers()}, \code{supports_one_vs_rest()}}{What the algorithm can do with a multi-class target.}
 #'   \item{\code{set_threshold(X, y)}}{Chooses \code{threshold} according to \code{threshold_determination}.}
 #' }
-#' @seealso \code{\link{MODEL-class}}, \code{\link{classifier_transform_yout}}
+#' @examples
+#' X = iris[1:4]
+#' m = CLS.RPART.DT(name = 'tree', verbose = 0)
+#' m$fit(X, iris$Species)
+#' head(m$predict(X))
+#' m$performance(X, iris$Species, metrics = c('accuracy', 'log_loss'))
+#' @seealso \code{\link{MODEL-class}}, \code{\link{classifier_transform_yout}}, \code{\link{multiclass_performance}}
 #' @export CLASSIFIER
 #' @exportClass CLASSIFIER
 CLASSIFIER = setRefClass('CLASSIFIER', contains = "MODEL",
@@ -44,7 +70,7 @@ CLASSIFIER = setRefClass('CLASSIFIER', contains = "MODEL",
       config[['threshold_determination']] <<- verify(config[['threshold_determination']], 'character', lengths = 1,
                                                 domain = c('set_as_config', 'maximum_f1', 'maximum_chi', 'label_rate_quantile'), default = 'set_as_config')
       # todo: add 'target_precision', 'target_recall', 'ratio_quantile'
-      reserved_words <<- c(reserved_words, 'sig_level', 'return', 'return_type_in_output', 'threshold', 'threshold_determination')
+      reserved_words <<- c(reserved_words, 'sig_level', 'return', 'return_type_in_output', 'threshold', 'threshold_determination', 'classes')
       packages_required <<- c(packages_required, 'stats')
       if(is.null(config[['metric']])){
         config[['metric']] <<- chif(config[['return']] == 'class', 'f1', 'gini')
@@ -54,30 +80,66 @@ CLASSIFIER = setRefClass('CLASSIFIER', contains = "MODEL",
 
     fit = function(X, y){
       if(!fitted){
+        y = classifier_prepare_fit(.self, y)
         callSuper(X, y)
-        if(is.null(objects$features$importance)){
-          objects$features$importance <<- 1.0/nrow(objects$features)
-        }
-
-        set_threshold(X, y)
-        objects$n_output <<- as.integer(1)
+        classifier_finish_fit(.self, X, y)
       }
     },
-    
+
+    fit_model = function(X, y){
+      classifier_fit_model(.self, X, y)
+    },
+
+    predict_model = function(X){
+      classifier_predict_model(.self, X)
+    },
+
+    is_multiclass = function(){
+      length(objects$classes) > 2
+    },
+
+    # TRUE if model.fit() can be trained on a multi-class target coded 0, ..., K-1 and model.predict() then returns K probability columns.
+    # Override in your own class once supported.
+    supports_multiclass = function(){
+      inherits(.self, mc_supporting_classifiers)
+    },
+
+    # TRUE if a multi-class model can learn a correction on top of the softmax margins of its gradient transformers.
+    supports_multiclass_gradient_transformers = function(){
+      inherits(.self, mc_gb_supporting_classifiers)
+    },
+
+    # FALSE for classifiers that cannot be trained one-vs-rest (for example ensemblers combining binary pupils)
+    supports_one_vs_rest = function(){
+      TRUE
+    },
+
+    supports_gradient_transformers = function(){
+      chif(is_multiclass(), supports_multiclass_gradient_transformers(), inherits(.self, gb_supporting_classifiers))
+    },
+
     transform_yout = function(X, Y = NULL){
       classifier_transform_yout(.self, X, Y)
     },
 
-    # Returns predicted probabilities of class 1 as a numeric vector, whatever the configured 'return' type
+    # Returns predicted probabilities whatever the configured 'return' type:
+    # a numeric vector (probability of class 1) for binary models, a data.frame with one column per class for multi-class models.
     predict_probs = function(X){
-      keep = list(return = config$return, name_in_output = config$name_in_output, keep_columns = config$keep_columns, keep_features = config$keep_features)
+      keep = list(return = config$return, name_in_output = config$name_in_output, keep_columns = config$keep_columns, keep_features = config$keep_features,
+                  return_type_in_output = config$return_type_in_output)
       config$return <<- 'probs'; config$name_in_output <<- FALSE; config$keep_columns <<- FALSE; config$keep_features <<- FALSE
+      config$return_type_in_output <<- FALSE
       on.exit({for(cn in names(keep)){config[[cn]] <<- keep[[cn]]}})
-      predict(X)[[1]]
+      out = predict(X)
+      if(is_multiclass()){
+        colnames(out) <- objects$classes
+        return(out)
+      }
+      out[[1]]
     },
 
     set_threshold = function(X, y){
-      if(fitted & (config$threshold_determination != 'set_as_config')){
+      if(fitted & (config$threshold_determination != 'set_as_config') & !is_multiclass()){
         y_prob = predict_probs(X)
         if(config$threshold_determination == 'maximum_f1'){
           res = data.frame(y_pred = y_prob, y_true = y) %>% optSplit.f1('y_pred', 'y_true')
@@ -94,6 +156,13 @@ CLASSIFIER = setRefClass('CLASSIFIER', contains = "MODEL",
     },
 
     performance = function(X, y, metrics = config$metrics, ...){
+      if(is_multiclass()){
+        # 'pearson' is the default metric of binary classifiers
+        if(identical(metrics, 'pearson')){metrics = 'log_loss'}
+        return(multiclass_performance(predict_probs(X), y, metrics = metrics))
+      }
+      # binary targets given as labels (e.g. 'no'/'yes') are compared as 0/1
+      if(!identical(objects$classes, c('0', '1')) & !is.null(objects$classes)){y = classifier_encode(.self, y)}
       yp = predict(X) %>% {.[[ncol(.)]]}
       # we transform y only if yin has a transformer function and yout has not. This means the y in training set has been transformed
       # so the input y needs to have the same transformation to be comparable to the original label.
@@ -106,20 +175,264 @@ CLASSIFIER = setRefClass('CLASSIFIER', contains = "MODEL",
   )
 )
 
-# Shared output transformation of all binary classifiers.
-# Y holds predicted probabilities of class 1. If the model has gradient transformers, their (logit) output is added in log-odds space.
-# The result is then converted to the configured 'return' type: 'probs', 'logit' or 'class'.
-#' @title Output transformation of binary classifiers
+#' @title Classifiers by multi-class capability
+#' @name mc_supporting_classifiers
 #' @description
-#' Adds gradient transformer output (log-odds) to the predicted probabilities, applies the output function and converts to the configured \code{return} type. Used by all classifiers.
+#' \code{mc_supporting_classifiers}: classifier classes trained once on all classes of a multi-class target. Other classifiers are trained one-vs-rest.
+#' \code{mc_gb_supporting_classifiers}: classifier classes that support gradient transformers on a multi-class target (boosting in softmax space).
+#' Subclasses of these classes inherit the capability.
+#' @seealso \code{\link{CLASSIFIER-class}}
+#' @export
+mc_supporting_classifiers = c('CLS.XGBOOST', 'CLS.STATS.LR', 'CLS.GLMNET.ENET', 'CLS.RANGER.RF', 'CLS.RPART.DT', 'CLS.E1071.NB',
+                              'CLS.SKLEARN', 'CLS.SKLEARN.XGB', 'CLS.KERAS.DNN')
+
+#' @rdname mc_supporting_classifiers
+#' @export
+mc_gb_supporting_classifiers = c('CLS.XGBOOST', 'CLS.STATS.LR', 'CLS.GLMNET.ENET', 'CLS.KERAS.DNN')
+
+# ---- Shared classifier helpers ----
+# They are functions rather than methods because CLS.SKLEARN inherits from two parents (TRM.SKLEARN first),
+# so methods that MODEL also defines are hidden from it and must be repeated there.
+# They are exported because methods inherited by classes defined outside rml run in the user's environment.
+
+#' @title Helpers shared by all classifiers
+#' @description
+#' Steps of fitting and prediction shared by binary and multi-class classifiers. Methods of \code{\link{CLASSIFIER-class}} call them;
+#' a class with several parents (like \code{\link{CLS.SKLEARN-class}}) calls them in its own methods.
+#' \itemize{
+#'   \item \code{classifier_setup_classes(model, y)} stores the class labels in \code{model$objects$classes}.
+#'   \item \code{classifier_prepare_fit(model, y)} and \code{classifier_finish_fit(model, X, y)} run before and after \code{\link{MODEL-class}}'s \code{fit()}.
+#'   \item \code{classifier_fit_model(model, X, y)} and \code{classifier_predict_model(model, X)} train and run the algorithm, one-vs-rest when needed.
+#'   \item \code{multiclass_gradient(model, X, y)} is the aggregated softmax margin matrix of the gradient transformers.
+#'   \item \code{softmax_rows(Z)} turns margins into probabilities; \code{softmax_margins(P)} turns probabilities into margins.
+#' }
 #' @param model A \code{\link{CLASSIFIER-class}} object.
 #' @param X Input data.
-#' @param Y \code{data.frame} of predicted probabilities.
+#' @param y Target vector.
+#' @param Z,P Matrices of margins or probabilities, one column per class.
+#' @param eps Smallest probability before taking logs.
+#' @name classifier_helpers
+#' @keywords internal
+NULL
+
+# Finds the class labels of the target and stores them in objects$classes (character) and objects$class_labels (original type).
+# A numeric or logical 0/1 target always has classes c('0', '1').
+#' @rdname classifier_helpers
+#' @export
+classifier_setup_classes = function(model, y){
+  labels = model$config[['classes']]
+  if(is.null(labels)){
+    if(is.factor(y)){
+      labels = levels(droplevels(y))
+    } else {
+      if(is.logical(y)){y = as.numeric(y)}
+      labels = sort(unique(y[!is.na(y)]))
+      if(is.numeric(labels) && all(labels %in% c(0, 1))){labels = c(0, 1)}
+    }
+  }
+  if(is.logical(labels)){labels = as.numeric(labels)}
+  if(is.factor(labels)){labels = as.character(labels)}
+  assert(length(labels) >= 1, sprintf("Model %s: the target has no labels!", model$name))
+  if(length(labels) == 1){labels = chif(is.numeric(labels) && labels %in% c(0, 1), c(0, 1), c(labels, paste0('not_', labels)))}
+  model$objects$class_labels <- labels
+  model$objects$classes      <- as.character(labels)
+}
+
+#' @title Codes of class labels
+#' @description Codes a classifier's target as \code{0, 1, ..., K-1}: the position of each label in \code{model$objects$classes}, minus one.
+#'   Attributes of \code{y} (such as the output of gradient transformers) are kept.
+#' @param model A fitted \code{\link{CLASSIFIER-class}} object (or one whose classes are set).
+#' @param y Target vector.
+#' @return \code{numeric} vector.
+#' @keywords internal
+#' @export
+classifier_encode = function(model, y){
+  yv = y
+  if(is.logical(yv)){yv = as.numeric(yv)}
+  codes = match(as.character(yv), model$objects$classes) - 1
+  unknown = which(is.na(codes) & !is.na(yv))
+  assert(length(unknown) == 0, sprintf("Model %s: labels %s are not among the classes %s!", model$name,
+         paste(utils::head(unique(as.character(yv[unknown])), 5), collapse = ', '), paste(model$objects$classes, collapse = ', ')))
+  codes = as.numeric(codes)
+  if(!is.null(attr(y, 'gradient'))){attr(codes, 'gradient') <- attr(y, 'gradient')}
+  return(codes)
+}
+
+#' @rdname classifier_helpers
+#' @export
+classifier_prepare_fit = function(model, y){
+  if(inherits(model, 'MODEL') && !is.null(model$config$yin_transformer_function)){
+    yt = apply_y_function(model$config$yin_transformer_function, y, model$config$yin_transformer_arguments)
+  } else {yt = y}
+  classifier_setup_classes(model, yt)
+  if(model$is_multiclass()){
+    model$type <- 'Multi-class Classifier'
+    assert(model$supports_multiclass() || model$supports_one_vs_rest(),
+           sprintf("Model %s of class %s cannot be trained on a multi-class target.", model$name, class(model)[1]))
+    if(length(model$gradient_transformers) > 0){
+      assert(model$supports_multiclass_gradient_transformers(),
+             sprintf("Model %s of class %s does not support gradient transformers on a multi-class target. Supported classifiers: %s",
+                     model$name, class(model)[1], paste(mc_gb_supporting_classifiers, collapse = ', ')))
+    }
+    if(identical(model$config$metrics, 'pearson')){model$config$metrics <- 'log_loss'}
+    # labels are coded 0, ..., K-1 just before the algorithm is trained (fit_model), so transformers and gradient transformers see the original labels
+    return(y)
+  }
+  model$type <- 'Binary Classifier'
+  if(!identical(model$objects$classes, c('0', '1')) && is.null(model$config$yin_transformer_function)){y = classifier_encode(model, y)}
+  return(y)
+}
+
+#' @rdname classifier_helpers
+#' @export
+classifier_finish_fit = function(model, X, y){
+  if(is.null(model$objects$features$importance)){
+    model$objects$features$importance <- 1.0/nrow(model$objects$features)
+  }
+  if(model$is_multiclass()){
+    model$objects$n_output <- as.integer(chif(model$config[['return']] == 'class', 1, length(model$objects$classes)))
+  } else {
+    model$set_threshold(X, y)
+    model$objects$n_output <- as.integer(1)
+  }
+}
+
+# Trains the algorithm: once for binary targets and for algorithms supporting multi-class targets (with y coded 0, ..., K-1),
+# otherwise one binary model per class (one-vs-rest). objects$model then holds the list of K models.
+#' @rdname classifier_helpers
+#' @export
+classifier_fit_model = function(model, X, y){
+  if(!model$is_multiclass()){return(model$model.fit(X, y))}
+  yc = classifier_encode(model, y)
+  model$objects$one_vs_rest <- NULL
+  if(model$supports_multiclass()){return(model$model.fit(X, yc))}
+  K = length(model$objects$classes)
+  feats = model$objects$features
+  models = list(); flist = list()
+  for(k in sequence(K)){
+    model$objects$features <- feats
+    model$objects$model    <- NULL
+    model$model.fit(X, as.numeric(yc == k - 1))
+    models[[k]] <- model$objects$model
+    fk = model$objects$features
+    if(is.null(fk$importance)){fk$importance <- 1.0/nrow(fk)}
+    flist[[k]] <- fk
+  }
+  # features used by any of the binary models; importance is the mean importance over the K models
+  imp = vapply(feats$fname, function(f) mean(vapply(flist, function(fk) sum(fk$importance[fk$fname == f]), numeric(1))), numeric(1))
+  feats$importance <- unname(imp)
+  model$objects$features    <- feats[feats$fname %in% unique(unlist(lapply(flist, function(fk) fk$fname))), , drop = F]
+  model$objects$model       <- models
+  model$objects$one_vs_rest <- flist
+}
+
+# K-column probability matrix (data.frame) for multi-class models, model.predict() output for binary models
+#' @rdname classifier_helpers
+#' @export
+classifier_predict_model = function(model, X){
+  if(!model$is_multiclass()){return(model$model.predict(X))}
+  classes = model$objects$classes; K = length(classes)
+  if(is.null(model$objects$one_vs_rest)){
+    out = as.data.frame(model$model.predict(X))
+    assert(ncol(out) == K, sprintf("Model %s: model.predict() returned %s columns for %s classes!", model$name, ncol(out), K))
+  } else {
+    models = model$objects$model; feats = model$objects$features
+    on.exit({model$objects$model <- models; model$objects$features <- feats})
+    out = matrix(0, nrow = nrow(X), ncol = K)
+    for(k in sequence(K)){
+      model$objects$model    <- models[[k]]
+      model$objects$features <- model$objects$one_vs_rest[[k]]
+      out[, k] <- as.numeric(model$model.predict(X[model$objects$features$fname])[[1]])
+    }
+    out[!is.finite(out)] <- 0
+    out = pmax(out, 0)
+    tot = rowSums(out)
+    out = out/ifelse(tot > 0, tot, 1)
+    out[tot <= 0, ] <- 1.0/K
+    out = as.data.frame(out)
+  }
+  colnames(out) <- classes
+  return(out)
+}
+
+#' @rdname classifier_helpers
+#' @export
+softmax_rows = function(Z){
+  Z = as.matrix(Z)
+  Z = Z - apply(Z, 1, max)
+  E = exp(Z)
+  E/rowSums(E)
+}
+
+# Softmax margins of probabilities: log-probabilities centred to mean zero on each row
+#' @rdname classifier_helpers
+#' @export
+softmax_margins = function(P, eps = 1e-15){
+  L = log(pmin(pmax(as.matrix(P), eps), 1))
+  L - rowMeans(L)
+}
+
+# Aggregated output of the gradient transformers of a multi-class classifier: a matrix of softmax margins with one column per class.
+# A gradient transformer is a multi-class classifier with the same classes, or a character vector naming K margin columns of X (one per class, in the order of the classes).
+#' @rdname classifier_helpers
+#' @export
+multiclass_gradient = function(model, X, y = NULL){
+  classes = model$objects$classes; K = length(classes)
+  GL = list()
+  for(i in seq_along(model$gradient_transformers)){
+    tr = model$gradient_transformers[[i]]
+    if(inherits(tr, 'character')){
+      assert(length(tr) == K, sprintf("Model %s: a gradient transformer given as columns must name %s margin columns, one per class.", model$name, K))
+      assert(all(tr %in% wt_colnames(X)), sprintf("Gradient transformer columns %s not found in the data!", paste(tr %-% wt_colnames(X), collapse = ', ')))
+      G = as.matrix(as.data.frame(X)[tr]); storage.mode(G) <- 'double'
+    } else if(inherits(tr, 'CLASSIFIER')){
+      if(!tr$fitted){tr$fit(X, y)}
+      assert(tr$is_multiclass() && setequal(tr$objects$classes, classes),
+             sprintf("Gradient transformer %s of multi-class model %s must be a multi-class classifier with classes %s.", tr$name, model$name, paste(classes, collapse = ', ')))
+      G = softmax_margins(tr$predict_probs(X)[classes])
+    } else {stop(sprintf("Gradient transformer %s of multi-class model %s must be a multi-class classifier or a set of %s margin columns!", i, model$name, K))}
+    colnames(G) <- classes
+    GL[[i]] <- G
+  }
+  if(length(GL) == 1){return(GL[[1]])}
+  A = simplify2array(GL)
+  G = apply(A, c(1, 2), model$config$gradient_transformers_aggregator)
+  colnames(G) <- classes
+  return(G)
+}
+
+#' @title Output transformation of classifiers
+#' @description
+#' Adds gradient transformer output (log-odds, or softmax margins for multi-class models) to the predicted probabilities,
+#' applies the output function and converts to the configured \code{return} type. Used by all classifiers.
+#' @param model A \code{\link{CLASSIFIER-class}} object.
+#' @param X Input data.
+#' @param Y \code{data.frame} of predicted probabilities (one column for binary models, one per class for multi-class models).
 #' @return \code{data.frame}.
 #' @keywords internal
 #' @export
 classifier_transform_yout = function(model, X, Y){
   cfg = model$config
+  if(model$is_multiclass()){
+    classes = model$objects$classes
+    P = as.matrix(Y); P[!is.finite(P)] <- 0; P = pmax(P, 0)
+    if(length(model$gradient_transformers) > 0){
+      P = softmax_rows(log(pmax(P, 1e-15)) + model$y_gradient(X))
+    }
+    Y = as.data.frame(P); colnames(Y) <- classes
+    if(!is.null(cfg$yout_transformer_function)){
+      Y = apply_y_function(cfg$yout_transformer_function, Y, cfg$yout_transformer_arguments)
+    }
+    if(cfg[['return']] == 'logit'){
+      Y = as.data.frame(softmax_margins(Y))
+    } else if (cfg[['return']] == 'class'){
+      Y = data.frame(class = model$objects$class_labels[max.col(as.matrix(Y), ties.method = 'first')], stringsAsFactors = FALSE)
+      colnames(Y) <- chif(isTRUE(cfg[['return_type_in_output']]), 'class', '')
+      return(Y)
+    }
+    colnames(Y) <- chif(isTRUE(cfg[['return_type_in_output']]), paste(cfg[['return']], classes, sep = '_'), classes)
+    return(Y)
+  }
   if(length(model$gradient_transformers) > 0){
     grad = model$y_gradient(X)
     for(i in numerics(Y)){Y[[i]] <- logit_inv(logit_fwd(Y[[i]]) + grad)}
@@ -131,11 +444,56 @@ classifier_transform_yout = function(model, X, Y){
     for(i in numerics(Y)){Y[[i]] <- logit_fwd(Y[[i]])}
   } else if (cfg[['return']] == 'class'){
     for(i in numerics(Y)){Y[[i]] <- as.numeric(Y[[i]] > cfg[['threshold']])}
+    # a binary target given as labels (e.g. 'no'/'yes') gets its labels back
+    labels = model$objects$class_labels
+    if(!is.null(labels) && !identical(model$objects$classes, c('0', '1'))){
+      for(i in numerics(Y)){Y[[i]] <- labels[Y[[i]] + 1]}
+    }
   }
   if(isTRUE(cfg[['return_type_in_output']])){
     colnames(Y) <- cfg[['return']]
   } else {colnames(Y) <- ''}
   return(Y)
+}
+
+#' @title Performance of a multi-class classifier
+#' @description Scores class probabilities against the true labels.
+#' @param probs \code{data.frame} or \code{matrix} of class probabilities, one column per class, named by class label.
+#' @param y Vector of true labels.
+#' @param metrics Any of \code{'accuracy'}, \code{'log_loss'} (multinomial), \code{'brier'} (multi-class Brier score),
+#'   \code{'f1'} (macro-averaged F1 of the most likely class), \code{'auc'} (macro-averaged one-vs-rest AUC) and \code{'gini'} (\code{2*auc - 1}).
+#' @return A number for one metric, otherwise a named \code{list}.
+#' @examples
+#' P = data.frame(a = c(0.7, 0.2, 0.1), b = c(0.2, 0.5, 0.3), c = c(0.1, 0.3, 0.6))
+#' multiclass_performance(P, c('a', 'b', 'c'), metrics = c('accuracy', 'log_loss'))
+#' @export
+multiclass_performance = function(probs, y, metrics = 'log_loss'){
+  supported = c('accuracy', 'log_loss', 'brier', 'f1', 'auc', 'gini')
+  bad = metrics %-% supported
+  assert(length(bad) == 0, sprintf("Metrics %s are not available for multi-class classifiers. Use: %s", paste(bad, collapse = ', '), paste(supported, collapse = ', ')))
+  P = as.matrix(probs); classes = colnames(P)
+  yc = match(as.character(y), classes)
+  keep = !is.na(yc)
+  P = P[keep, , drop = F]; yc = yc[keep]
+  Y1 = matrix(0, nrow(P), ncol(P)); Y1[cbind(seq_along(yc), yc)] <- 1
+  pred = max.col(P, ties.method = 'first')
+  auc_macro = function(){
+    mean(vapply(sequence(ncol(P)), function(k) auc_binary(P[, k], Y1[, k]), numeric(1)), na.rm = TRUE)
+  }
+  out = list()
+  for(mt in metrics){
+    out[[mt]] <- switch(mt,
+      accuracy = mean(pred == yc),
+      log_loss = - mean(log(pmax(P[cbind(seq_along(yc), yc)], 1e-15))),
+      brier    = mean(rowSums((P - Y1)^2)),
+      f1       = mean(vapply(sequence(ncol(P)), function(k){
+                   tp = sum(pred == k & yc == k); fp = sum(pred == k & yc != k); fn = sum(pred != k & yc == k)
+                   if(tp == 0) 0 else 2*tp/(2*tp + fp + fn)}, numeric(1))),
+      auc      = auc_macro(),
+      gini     = 2*auc_macro() - 1)
+  }
+  if(length(out) == 1){return(out[[1]])}
+  return(out)
 }
 
 #' @title Wrapper for scikit-learn binary classifiers
@@ -171,10 +529,33 @@ CLS.SKLEARN = setRefClass('CLS.SKLEARN', contains = c('TRM.SKLEARN', "CLASSIFIER
      model.predict = function(X){
        if(inherits(X, 'WIDETABLE')){X = wt_as_matrix(X)}
        retrieve_model()
-       objects$model$predict_proba(X %>% data.matrix)[,2, drop = F] %>% as.data.frame
+       P = objects$model$predict_proba(X %>% data.matrix)
+       # one column per class for multi-class targets (classes coded 0, ..., K-1, so sklearn's order is the order of objects$classes)
+       if(is_multiclass()){return(as.data.frame(P))}
+       P[,2, drop = F] %>% as.data.frame
      },
      
      # Methods of the second parent (CLASSIFIER) are hidden by the first parent (TRM.SKLEARN) when both define them, so repeat them here:
+     fit = function(X, y){
+       if(!fitted){
+         y = classifier_prepare_fit(.self, y)
+         callSuper(X, y)
+         classifier_finish_fit(.self, X, y)
+       }
+     },
+
+     fit_model = function(X, y){
+       classifier_fit_model(.self, X, y)
+     },
+
+     predict_model = function(X){
+       classifier_predict_model(.self, X)
+     },
+
+     supports_gradient_transformers = function(){
+       chif(is_multiclass(), supports_multiclass_gradient_transformers(), inherits(.self, gb_supporting_classifiers))
+     },
+
      transform_yout = function(X, Y = NULL){
        classifier_transform_yout(.self, X, Y)
      }
@@ -354,7 +735,8 @@ CLS.SKLEARN.LR = setRefClass('CLS.SKLEARN.LR', contains = "CLS.SKLEARN",
       model.fit = function(X, y){
           callSuper(X, y)
           X = X[objects$features$fname]
-          objects$model$coef_ %>% abs %>% as.numeric -> weights
+          # coef_ has one row per class for multi-class targets: a feature's weight is its mean absolute coefficient
+          objects$model$coef_ %>% abs %>% as.matrix %>% colMeans %>% as.numeric -> weights
           assert(sum(weights > 0) > 0, "All coefficients are zero. SKLEARN-LR Model training failed!")
           # objects$features$importance <<- (weights/(X %>% apply(2, sd))) %>% na2zero %>% {./geomean(.[.>0])} %>% as.numeric
           objects$features$importance <<- (weights/(X %>% apply(2, sd))) %>% na2zero %>% {./geomean(.[.>0])} %>% vect.normalise %>% as.numeric
@@ -442,6 +824,7 @@ CLS.STATS.LR = setRefClass('CLS.STATS.LR', contains = "CLASSIFIER",
                            },
                            
                            model.fit = function(X, y){
+                             if(is_multiclass()){return(model.fit.multinom(X, y))}
                              arguments = config %>% list.remove(c(reserved_words, 'family'))
                              data = as.data.frame(X)
                              data$.rml_y <- as.numeric(y)
@@ -461,9 +844,49 @@ CLS.STATS.LR = setRefClass('CLS.STATS.LR', contains = "CLASSIFIER",
                              objects$features$importance <<- gw[objects$features$fname]
                            },
                            
+                           # Multinomial logistic regression (nnet::multinom) for multi-class targets coded 0, ..., K-1.
+                           # Softmax margins of gradient transformers enter as an offset matrix (one column per class).
+                           model.fit.multinom = function(X, y){
+                             assert(requireNamespace('nnet', quietly = TRUE), "Package 'nnet' is needed for multi-class logistic regression!")
+                             K = length(objects$classes)
+                             arguments = config %>% list.remove(c(reserved_words, 'family'))
+                             arguments = arguments[names(arguments) %^% c(names(formals(nnet::multinom)), names(formals(nnet::nnet.default)))]
+                             data = as.data.frame(X)
+                             data$.rml_y <- factor(as.numeric(y), levels = sequence(K) - 1)
+                             rhs = paste0('`', colnames(X), '`', collapse = ' + ')
+                             grad = attr(y, 'gradient')
+                             if(!is.null(grad)){
+                               data$.rml_offset <- as.matrix(grad) %>% {colnames(.) <- NULL; .}
+                               rhs = paste(rhs, 'offset(.rml_offset)', sep = ' + ')
+                             }
+                             arguments$data    <- data
+                             arguments$formula <- as.formula(paste('.rml_y ~', rhs))
+                             if(is.null(arguments$trace)){arguments$trace <- FALSE}
+                             if(is.null(arguments$maxit)){arguments$maxit <- 1000}
+                             if(is.null(arguments$MaxNWts)){arguments$MaxNWts <- max(1000, 2*K*(ncol(X) + 2))}
+                             objects$model <<- do.call(nnet::multinom, args = arguments)
+                             # Feature importance: mean absolute coefficient over classes, times the feature's standard deviation
+                             cf = stats::coef(objects$model) %>% as.matrix
+                             colnames(cf) <- gsub('`', '', colnames(cf))
+                             sds = vapply(as.list(as.data.frame(X)), function(v) stats::sd(as.numeric(v)), numeric(1))
+                             imp = colMeans(abs(cf[, objects$features$fname, drop = F]))*sds[objects$features$fname]
+                             objects$features$importance <<- unname(imp) %>% na2zero
+                           },
+
                            model.predict = function(X){
                              if(inherits(X, 'WIDETABLE')){X = wt_as_data_frame(X)}
                              X = as.data.frame(X) %>% na2zero
+                             if(is_multiclass()){
+                               # Softmax of the regression's margins (first class is the reference with margin 0). Computed from the
+                               # coefficients because predict() of multinom does not handle an offset matrix.
+                               if(length(gradient_transformers) > 0){X$.rml_offset <- matrix(0, nrow(X), length(objects$classes))}
+                               terms = stats::delete.response(objects$model$terms)
+                               mf = stats::model.frame(terms, X, na.action = stats::na.pass, xlev = objects$model$xlevels)
+                               MM = stats::model.matrix(terms, mf, contrasts.arg = objects$model$contrasts)
+                               cf = stats::coef(objects$model) %>% as.matrix
+                               Z  = cbind(0, MM[, colnames(cf), drop = F] %*% t(cf))
+                               return(as.data.frame(softmax_rows(Z)))
+                             }
                              # Prediction of the regression alone; gradient transformer output is added later in transform_yout:
                              X$.rml_offset <- 0
                              objects$model %>% stats::predict(X, type = "response") %>% unname %>% as.data.frame
@@ -596,7 +1019,9 @@ CLS.SKLEARN.XGB = setRefClass('CLS.SKLEARN.XGB', contains = "CLASSIFIER",
 
       model.predict = function(X){
         if(inherits(X, 'WIDETABLE')){X = wt_as_matrix(X)}
-        objects$model$predict_proba(X %>% data.matrix)[,2, drop = F] %>% as.data.frame
+        P = objects$model$predict_proba(X %>% data.matrix)
+        if(is_multiclass()){return(as.data.frame(P))}
+        P[,2, drop = F] %>% as.data.frame
       },
       
       get.function = function(...){
@@ -744,8 +1169,14 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
       objects$features <<- objects$features %>% filter(fclass %in% c('numeric', 'integer'))
       X = X[objects$features$fname]
 
+      # number of classes: 2 for binary targets, K for multi-class targets coded 0, ..., K-1
+      nc = as.integer(max(2, length(objects$classes)))
+      multi = is_multiclass()
       if(is.empty(gradient_transformers)){
-        target = to_categorical(y, 2)
+        target = to_categorical(y, nc)
+      } else if(multi){
+        # one-hot labels, then K unused columns matching the gradient columns of the output
+        target = cbind(to_categorical(y, nc), matrix(0, length(y), nc))
       } else {
         target = y %>% as.integer %>% as.matrix %>% cbind(NA)
       }
@@ -762,8 +1193,20 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
         }
 
         if(is.empty(gradient_transformers)){
-          output_layer = sequential %>% layer_dense(name = 'output', units = 2, activation = 'softmax')
+          output_layer = sequential %>% layer_dense(name = 'output', units = nc, activation = 'softmax')
           objects$model <<- keras_model(inputs = input_layer, outputs = output_layer)
+        } else if(multi){
+          # Softmax cross-entropy of the network's margins plus the gradient transformers' margins (first nc columns: network, last nc: gradient)
+          config$loss <<- function(y_true, y_pred){
+            K <- backend()
+            z <- y_pred[, 1:nc] + y_pred[, (nc + 1):(2*nc)]
+            y <- y_true[, 1:nc]
+            K$mean(K$logsumexp(z, axis = -1L) - K$sum(y*z, axis = -1L))
+          }
+          grad_input   = layer_input(shape = nc, name = 'gradient')
+          output_layer = sequential %>% layer_dense(name = 'output', units = nc, activation = 'linear')
+          output_layer = layer_concatenate(list(output_layer, grad_input))
+          objects$model <<- keras_model(inputs = list(grad_input, input_layer), outputs = output_layer)
         } else {
           config$loss <<- function(y_true, y_pred){
             K <- backend()
@@ -802,6 +1245,15 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
 
     model.predict = function(X){
       if(inherits(X, 'WIDETABLE')){X = wt_as_matrix(X)}
+      if(is_multiclass()){
+        nc = length(objects$classes)
+        if(is.empty(gradient_transformers)){
+          return(objects$model$predict(X %>% data.matrix) %>% as.data.frame)
+        }
+        # network margins only; gradient transformer margins are added later in transform_yout
+        M = objects$model$predict(list(matrix(0, nrow(X), nc), X %>% data.matrix))[, sequence(nc), drop = F]
+        return(as.data.frame(softmax_rows(M)))
+      }
       if(is.empty(gradient_transformers)){
         XOUT = objects$model$predict(X %>% data.matrix) %>% as.data.frame %>% {.[,2, drop = F]}
       } else {
@@ -913,13 +1365,16 @@ CLS.E1071.NB = setRefClass('CLS.E1071.NB', contains = 'CLASSIFIER', methods = li
 
     model.fit = function(X, y){
       require(package, character.only = T) %>% assert(paste('Package', package, 'not found!'))
-      objects$model <<- e1071::naiveBayes(X, factor(y, levels = c(0, 1)))
+      # classes are coded 0, ..., K-1 (K = 2 for binary targets)
+      label = factor(y, levels = sequence(max(2, length(objects$classes))) - 1)
+      objects$model <<- e1071::naiveBayes(X, label)
     },
 
-    # probability of class 1 (predict() of naiveBayes returns the class by default)
+    # probability of class 1, or of each class for multi-class targets (predict() of naiveBayes returns the class by default)
     model.predict = function(X){
       require(package, character.only = T) %>% assert(paste('Package', package, 'not found!'))
       p = stats::predict(objects$model, X[objects$features$fname], type = 'raw')
+      if(is_multiclass()){return(as.data.frame(p))}
       data.frame(prob = p[, '1'])
     }
 
@@ -969,12 +1424,14 @@ CLS.RPART.DT = setRefClass('CLS.RPART.DT', contains = 'CLASSIFIER', methods = li
       ctrl_args$minbucket = config$min_leaf
       ctrl_args$cp        = config$cp
       ctrl = do.call(rpart::rpart.control, ctrl_args)
-      objects$model <<- rpart::rpart(.y ~ ., data = cbind(X, .y = factor(y, levels = c(0, 1))), method = 'class', control = ctrl)
+      # classes are coded 0, ..., K-1 (K = 2 for binary targets)
+      objects$model <<- rpart::rpart(.y ~ ., data = cbind(X, .y = factor(y, levels = sequence(max(2, length(objects$classes))) - 1)), method = 'class', control = ctrl)
     },
 
-    # probability of class 1
+    # probability of class 1, or of each class for multi-class targets
     model.predict = function(X){
       p = stats::predict(objects$model, X[objects$features$fname], type = 'prob')
+      if(is_multiclass()){return(as.data.frame(p))}
       data.frame(prob = p[, '1'])
     }
   ))
@@ -1150,17 +1607,24 @@ CLS.XGBOOST = setRefClass('CLS.XGBOOST', contains = 'CLASSIFIER', methods = list
       for(vp in config$cv.set){
         nvs = length(dvalidation)
         grd = chif(length(gradient_transformers) > 0, y_gradient(X = vp$X), NULL)
-        dvalidation[[paste0("Validation_", nvs)]] <- xgb_dmatrix(vp$X[objects$features$fname], label = as.numeric(vp$y), base_margin = grd)
+        vy  = chif(is_multiclass(), classifier_encode(.self, vp$y), as.numeric(vp$y))
+        dvalidation[[paste0("Validation_", nvs)]] <- xgb_dmatrix(vp$X[objects$features$fname], label = vy, base_margin = grd)
       }
     }
 
     params = config %>% list.remove(reserved_words)
-    if(is.null(config[['obj']]) & is.null(params[['objective']])){params$objective <- 'binary:logistic'}
+    multi  = is_multiclass()
+    if(is.null(config[['obj']]) & is.null(params[['objective']])){params$objective <- chif(multi, 'multi:softprob', 'binary:logistic')}
     if(!is.null(config[['obj']])){params$objective <- NULL}
-    # With a base margin, base_score must be neutral (probability 0.5 = margin 0) so that predictions without the margin are the trees' correction only:
-    if(!is.null(grad) && is.null(params$base_score)){params$base_score <- 0.5}
+    if(multi){
+      # Multi-class: one tree per class and round, softmax over the K margins (classes coded 0, ..., K-1)
+      params$num_class <- length(objects$classes)
+      if(!is.null(params$objective) && params$objective == 'multi:softmax'){params$objective <- 'multi:softprob'}
+    }
+    # With a base margin, base_score must be neutral (probability 0.5 = margin 0, or margin 0 for every class) so that predictions without the margin are the trees' correction only:
+    if(!is.null(grad) && is.null(params$base_score)){params$base_score <- chif(multi, 0, 0.5)}
     if(need_eval & is.null(config$feval) & is.null(params$eval_metric)){
-      params$eval_metric <- 'auc'
+      params$eval_metric <- chif(multi, 'mlogloss', 'auc')
     }
     if(!is.null(config$feval)){params$eval_metric <- NULL}
     params$nthread <- as.integer(config$nthread)
@@ -1179,10 +1643,162 @@ CLS.XGBOOST = setRefClass('CLS.XGBOOST', contains = 'CLASSIFIER', methods = list
     }
   },
 
-  # Returns probabilities of class 1 from the trees only (gradient transformer output is added later in transform_yout)
+  # Returns probabilities of class 1 (or of each class, for multi-class targets) from the trees only
+  # (gradient transformer output is added later in transform_yout)
   model.predict = function(X){
     X = X[objects$features$fname]
     if(inherits(X, 'WIDETABLE')){X = wt_as_matrix(X)}
-    stats::predict(objects$model, xgb_dmatrix(X), outputmargin = TRUE) %>% logit_inv %>% as.data.frame
+    margin = stats::predict(objects$model, xgb_dmatrix(X), outputmargin = TRUE)
+    if(is_multiclass()){
+      K = length(objects$classes)
+      # xgboost >= 2 returns an n x K matrix, older versions a vector with the K margins of each row next to each other
+      if(is.null(dim(margin))){margin = matrix(margin, ncol = K, byrow = TRUE)}
+      return(as.data.frame(softmax_rows(margin)))
+    }
+    margin %>% logit_inv %>% as.data.frame
+  }
+))
+
+#' @title Elastic net logistic regression (glmnet)
+#' @name CLS.GLMNET.ENET-class
+#' @aliases CLS.GLMNET.ENET
+#' @description
+#' Penalised logistic regression from \code{glmnet::cv.glmnet}: binomial for binary targets, multinomial for multi-class targets.
+#' The penalty \code{lambda} is chosen by cross-validation. Numeric features only.
+#'
+#' Supports gradient transformers for binary and multi-class targets: their output (log-odds, or one softmax margin per class)
+#' enters as an offset, so the regression learns a correction on top of it.
+#'
+#' Inherits from \code{\link{CLASSIFIER-class}}.
+#' @section Configuration:
+#' Arguments specific to this class (see \code{\link{MODEL-class}} for arguments shared by all models). Other arguments of
+#' \code{glmnet::glmnet} and \code{glmnet::cv.glmnet} (\code{nlambda}, \code{type.measure}, \code{type.multinomial}, ...) can be passed.
+#' \describe{
+#'   \item{\code{alpha}}{Elastic net mixing: 1 (default) lasso, 0 ridge.}
+#'   \item{\code{lambda_rule}}{\code{'lambda.min'} (default) or \code{'lambda.1se'}.}
+#'   \item{\code{nfolds}}{Folds of the cross-validation choosing lambda. Default 5.}
+#' }
+#' @examples
+#' \dontrun{
+#' m = CLS.GLMNET.ENET(name = 'enet', alpha = 0.5)
+#' m$fit(iris[1:4], iris$Species)
+#' head(m$predict(iris[1:4]))
+#' }
+#' @export CLS.GLMNET.ENET
+CLS.GLMNET.ENET = setRefClass('CLS.GLMNET.ENET', contains = 'CLASSIFIER', methods = list(
+  initialize = function(...){
+    callSuper(...)
+    description      <<- 'Elastic Net Logistic Regression'
+    package          <<- 'glmnet'
+    package_language <<- 'R'
+    packages_required <<- c(packages_required, 'glmnet')
+    config$alpha       <<- verify(config$alpha, 'numeric', lengths = 1, domain = c(0, 1), default = 1)
+    config$lambda_rule <<- verify(config$lambda_rule, 'character', lengths = 1, domain = c('lambda.min', 'lambda.1se'), default = 'lambda.min')
+    config$nfolds      <<- verify(config$nfolds, c('numeric', 'integer'), lengths = 1, domain = c(3, Inf), default = 5)
+    reserved_words     <<- c(reserved_words, 'sfs.enabled', 'lambda_rule', 'family')
+    if(is.empty(name)){name <<- 'ENETCLS' %>% paste0(sample(10000:99999, 1))}
+  },
+
+  model.fit = function(X, y){
+    assert(requireNamespace('glmnet', quietly = TRUE), "Package 'glmnet' not found!")
+    objects$features <<- objects$features %>% filter(fclass %in% c('numeric', 'integer'))
+    X = X[objects$features$fname] %>% na2zero
+    assert(ncol(X) > 0, 'No numeric columns in the input dataset!')
+    M = as.matrix(X)
+    # glmnet needs at least two columns: a constant column is added, which gets no coefficient
+    if(ncol(M) < 2){M = cbind(M, .rml_const = 0)}
+    multi = is_multiclass()
+    args = config %>% list.remove(reserved_words)
+    args = args[names(args) %^% c(names(formals(glmnet::glmnet)), names(formals(glmnet::cv.glmnet)))]
+    args$x = M
+    args$y = factor(as.numeric(y), levels = sequence(max(2, length(objects$classes))) - 1)
+    args$family = chif(multi, 'multinomial', 'binomial')
+    grad = attr(y, 'gradient')
+    if(!is.null(grad)){args$offset = chif(multi, as.matrix(grad) %>% {colnames(.) <- NULL; .}, as.numeric(grad))}
+    objects$model <<- do.call(glmnet::cv.glmnet, args)
+    cf = stats::coef(objects$model, s = config$lambda_rule)
+    if(!inherits(cf, 'list')){cf = list(cf)}
+    # importance: mean absolute coefficient over classes, times the feature's standard deviation
+    acf = vapply(cf, function(b) abs(as.numeric(b[objects$features$fname, 1])), numeric(nrow(objects$features))) %>% as.matrix
+    imp = rowMeans(acf)*vapply(as.list(X), stats::sd, numeric(1))
+    objects$features$importance <<- unname(imp) %>% na2zero
+  },
+
+  # Probability of class 1 (or of each class) from the regression alone; gradient transformer output is added later in transform_yout
+  model.predict = function(X){
+    M = as.matrix(X[objects$features$fname] %>% na2zero)
+    if(ncol(M) < 2){M = cbind(M, .rml_const = 0)}
+    args = list(object = objects$model, newx = M, s = config$lambda_rule, type = 'response')
+    if(length(gradient_transformers) > 0){
+      args$newoffset = chif(is_multiclass(), matrix(0, nrow(M), length(objects$classes)), rep(0, nrow(M)))
+    }
+    p = do.call(stats::predict, args)
+    if(is_multiclass()){return(as.data.frame(matrix(p[, , 1], nrow = nrow(M))))}
+    as.data.frame(unname(p[, 1]))
+  }
+))
+
+#' @title Random forest classifier (ranger)
+#' @name CLS.RANGER.RF-class
+#' @aliases CLS.RANGER.RF
+#' @description
+#' Probability forest from \code{ranger::ranger(probability = TRUE)}, for binary and multi-class targets. Numeric features only.
+#' Other arguments of \code{ranger::ranger} (\code{mtry}, \code{min.node.size}, \code{max.depth}, ...) can be passed.
+#'
+#' Inherits from \code{\link{CLASSIFIER-class}}.
+#' @section Configuration:
+#' Arguments specific to this class (see \code{\link{MODEL-class}} for arguments shared by all models):
+#' \describe{
+#'   \item{\code{num.trees}}{Number of trees. Default 300.}
+#'   \item{\code{num.threads}}{Threads. Default 1.}
+#' }
+#' @examples
+#' \dontrun{
+#' m = CLS.RANGER.RF(name = 'rf', num.trees = 200)
+#' m$fit(iris[1:4], iris$Species)
+#' head(m$predict(iris[1:4]))
+#' }
+#' @export CLS.RANGER.RF
+CLS.RANGER.RF = setRefClass('CLS.RANGER.RF', contains = 'CLASSIFIER', methods = list(
+  initialize = function(...){
+    callSuper(...)
+    description      <<- 'Random Forest'
+    package          <<- 'ranger'
+    package_language <<- 'R'
+    packages_required <<- c(packages_required, 'ranger')
+    config$num.trees   <<- verify(config$num.trees, c('numeric', 'integer'), lengths = 1, domain = c(1, Inf), default = 300)
+    config$num.threads <<- verify(config$num.threads, c('numeric', 'integer'), lengths = 1, domain = c(1, Inf), default = 1)
+    reserved_words     <<- c(reserved_words, 'sfs.enabled')
+    if(is.empty(name)){name <<- 'RFCLS' %>% paste0(sample(10000:99999, 1))}
+  },
+
+  model.fit = function(X, y){
+    assert(requireNamespace('ranger', quietly = TRUE), "Package 'ranger' not found!")
+    objects$features <<- objects$features %>% filter(fclass %in% c('numeric', 'integer'))
+    X = X[objects$features$fname] %>% na2zero
+    assert(ncol(X) > 0, 'No numeric columns in the input dataset!')
+    args = config %>% list.remove(reserved_words)
+    args = args[names(args) %^% names(formals(ranger::ranger))]
+    if(is.null(args$importance)){args$importance = 'impurity'}
+    args$x = X
+    args$y = factor(as.numeric(y), levels = sequence(max(2, length(objects$classes))) - 1)
+    args$probability = TRUE
+    if(is.null(args$seed)){args$seed = sample.int(.Machine$integer.max, 1)}
+    objects$model <<- do.call(ranger::ranger, args)
+    imp = try(ranger::importance(objects$model), silent = T)
+    if(!inherits(imp, 'try-error')){
+      objects$features$importance <<- unname(imp[objects$features$fname]) %>% na2zero
+    }
+  },
+
+  # probability of class 1, or of each class for multi-class targets
+  model.predict = function(X){
+    p = stats::predict(objects$model, data = X[objects$features$fname] %>% na2zero, num.threads = config$num.threads)$predictions
+    p = as.matrix(p)
+    if(is_multiclass()){
+      # columns follow the coded levels 0, ..., K-1
+      return(as.data.frame(p[, as.character(sequence(length(objects$classes)) - 1), drop = F]))
+    }
+    data.frame(prob = p[, '1'])
   }
 ))
