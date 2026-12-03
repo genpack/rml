@@ -13,7 +13,7 @@ Inherits from CLASSIFIER-class."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">rml</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,6 +30,7 @@ Inherits from CLASSIFIER-class."></head><body>
     <li><a class="dropdown-item" href="../articles/rml-getting-started.html">1. Getting started with rml</a></li>
     <li><a class="dropdown-item" href="../articles/rml-pipelines.html">2. Pipelines with transformers</a></li>
     <li><a class="dropdown-item" href="../articles/rml-gradient-boosting.html">3. Boosting with gradient transformers</a></li>
+    <li><a class="dropdown-item" href="../articles/rml-multiclass.html">14. Multi-class classification</a></li>
     <li><a class="dropdown-item" href="../articles/rml-reference.html">4. Model and argument reference</a></li>
     <li><a class="dropdown-item" href="../articles/rml-troubleshooting.html">7. Troubleshooting</a></li>
     <li><hr class="dropdown-divider"></li>
@@ -79,12 +80,12 @@ Other <code>glm</code> arguments (<code>weights</code>, <code>control</code>, ..
 <span class="r-in"><span><span class="va">m</span><span class="op">$</span><span class="fu">fit</span><span class="op">(</span><span class="va">X</span>, <span class="va">y</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="fu">predict</span><span class="op">(</span><span class="va">X</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     lr_probs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.83800473</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.86249666</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.97518460</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4 0.04954003</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5 0.30549200</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6 0.93465156</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.01887007</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.99861206</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.27836274</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 0.97532276</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 0.49878029</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 0.18180254</span>
 <span class="r-in"><span><span class="co"># a logistic regression boosting an xgboost model, i.e. xgboost boosted by LR (requires the xgboost package):</span></span></span>
 <span class="r-in"><span><span class="kw">if</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">'xgboost'</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span><span class="op">{</span></span></span>
 <span class="r-in"><span>  <span class="va">m2</span> <span class="op">=</span> <span class="fu">CLS.STATS.LR</span><span class="op">(</span>gradient_transformers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="CLS.XGBOOST-class.html">CLS.XGBOOST</a></span><span class="op">(</span>nrounds <span class="op">=</span> <span class="fl">10</span>, verbose <span class="op">=</span> <span class="fl">0</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>

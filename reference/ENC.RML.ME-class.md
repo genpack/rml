@@ -39,11 +39,11 @@ y = as.numeric(X$a + (X$city == 'A') + rnorm(300) > 0)
 m = ENC.RML.ME(model.class = 'CLS.STATS.LR', model.config = list(features.include = 'a', verbose = 0), min_rows = 50)
 m$fit(X, y)
 head(m$predict(X))
-#>   ME37460_city
-#> 1   0.65718904
-#> 2   0.98315335
-#> 3   0.85152827
-#> 4   0.04891655
-#> 5   0.57733137
-#> 6   0.11821662
+#>   ME11360_city
+#> 1    0.9092571
+#> 2    0.9949961
+#> 3    0.8334160
+#> 4    0.9574164
+#> 5    0.3778819
+#> 6    0.8650196
 ```

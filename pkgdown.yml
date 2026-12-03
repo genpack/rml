@@ -6,6 +6,7 @@ articles:
   rml-ensembles-and-tools: rml-ensembles-and-tools.html
   rml-getting-started: rml-getting-started.html
   rml-gradient-boosting: rml-gradient-boosting.html
+  rml-multiclass: rml-multiclass.html
   rml-neural-regression: rml-neural-regression.html
   rml-pipelines: rml-pipelines.html
   rml-reference: rml-reference.html
@@ -14,7 +15,7 @@ articles:
   rml-showcase: rml-showcase.html
   rml-transformers: rml-transformers.html
   rml-troubleshooting: rml-troubleshooting.html
-last_built: 2026-12-03T23:29Z
+last_built: 2026-12-03T23:34Z
 urls:
   reference: https://genpack.github.io/rml/reference
   article: https://genpack.github.io/rml/articles

@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">rml</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -38,6 +38,7 @@
     <li><a class="dropdown-item" href="../articles/rml-getting-started.html">1. Getting started with rml</a></li>
     <li><a class="dropdown-item" href="../articles/rml-pipelines.html">2. Pipelines with transformers</a></li>
     <li><a class="dropdown-item" href="../articles/rml-gradient-boosting.html">3. Boosting with gradient transformers</a></li>
+    <li><a class="dropdown-item" href="../articles/rml-multiclass.html">14. Multi-class classification</a></li>
     <li><a class="dropdown-item" href="../articles/rml-reference.html">4. Model and argument reference</a></li>
     <li><a class="dropdown-item" href="../articles/rml-troubleshooting.html">7. Troubleshooting</a></li>
     <li><hr class="dropdown-divider"></li>
@@ -210,44 +211,52 @@ packages of the classes you need:</p>
 </tr>
 <tr class="even">
 <td>glmnet</td>
-<td><code>REG.GLMNET.ENET</code></td>
+<td>
+<code>CLS.GLMNET.ENET</code>, <code>REG.GLMNET.ENET</code>
+</td>
 </tr>
 <tr class="odd">
 <td>ranger</td>
-<td><code>REG.RANGER.RF</code></td>
+<td>
+<code>CLS.RANGER.RF</code>, <code>REG.RANGER.RF</code>
+</td>
 </tr>
 <tr class="even">
+<td>nnet</td>
+<td>multi-class <code>CLS.STATS.LR</code> (multinomial regression)</td>
+</tr>
+<tr class="odd">
 <td>keras, tensorflow</td>
 <td>
 <code>CLS.KERAS.DNN</code>, <code>REG.KERAS.DNN</code> (also need
 Python, see below)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>reticulate</td>
 <td>every class with <code>SKLEARN</code>,
 <code>CATEGORY_ENCODERS</code> or <code>PYLMNN</code> in its name</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>fastDummies</td>
 <td><code>ENC.FASTDUMMIES.OHE</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>smbinning</td>
 <td><code>BIN.SMBINNING.OB</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>skmeans</td>
 <td>spherical k-means in the clustering tools</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>mlr</td>
 <td><code>CLS.MLR</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>HDPenReg</td>
 <td><code>CLS.HDPENREG.FLASSO</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>sparklyr, dbplyr</td>
 <td>
 <code>CLS.SPARKLYR.GBT</code> and the <code>spark.*</code>

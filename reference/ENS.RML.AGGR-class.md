@@ -25,11 +25,11 @@ y = as.numeric(X$a - X$b + rnorm(300) > 0)
 m = ENS.RML.AGGR(verbose = 0, transformers = list(CLS.STATS.LR(name = 'a', features.include = 'a'), CLS.STATS.LR(name = 'b')))
 m$fit(X, y)
 head(m$predict(X))
-#>   AGGR61010_probs
-#> 1       0.8200776
-#> 2       0.5964078
-#> 3       0.4222087
-#> 4       0.6840799
-#> 5       0.1417011
-#> 6       0.6530588
+#>   AGGR29357_probs
+#> 1       0.8181133
+#> 2       0.3274278
+#> 3       0.1310155
+#> 4       0.4641630
+#> 5       0.3680559
+#> 6       0.6653340
 ```

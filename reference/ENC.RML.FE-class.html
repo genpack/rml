@@ -11,7 +11,7 @@ Inherits from MODEL-class."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">rml</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -28,6 +28,7 @@ Inherits from MODEL-class."></head><body>
     <li><a class="dropdown-item" href="../articles/rml-getting-started.html">1. Getting started with rml</a></li>
     <li><a class="dropdown-item" href="../articles/rml-pipelines.html">2. Pipelines with transformers</a></li>
     <li><a class="dropdown-item" href="../articles/rml-gradient-boosting.html">3. Boosting with gradient transformers</a></li>
+    <li><a class="dropdown-item" href="../articles/rml-multiclass.html">14. Multi-class classification</a></li>
     <li><a class="dropdown-item" href="../articles/rml-reference.html">4. Model and argument reference</a></li>
     <li><a class="dropdown-item" href="../articles/rml-troubleshooting.html">7. Troubleshooting</a></li>
     <li><hr class="dropdown-divider"></li>
@@ -90,13 +91,13 @@ the row's category, as learned in training. Output columns are named <code>&lt;c
 <span class="r-in"><span><span class="va">m</span> <span class="op">=</span> <span class="fu">ENC.RML.FE</span><span class="op">(</span>aggregator <span class="op">=</span> <span class="st">'mean'</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">m</span><span class="op">$</span><span class="fu">fit</span><span class="op">(</span><span class="va">X</span>, <span class="va">y</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="fu">predict</span><span class="op">(</span><span class="va">X</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   FE86069_city_a</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1  -0.0005969379</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2   0.0955817090</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3   0.0955817090</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4   0.0955817090</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5  -0.0005969379</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6  -0.0005969379</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   FE69767_city_a</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     0.07828547</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     0.06062752</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3     0.03288526</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4     0.03288526</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5     0.06062752</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6     0.03288526</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

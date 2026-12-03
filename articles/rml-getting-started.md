@@ -71,8 +71,9 @@ packages of the classes you need:
 | xgboost | `CLS.XGBOOST`, `REG.XGBOOST` |
 | rpart | `CLS.RPART.DT`, `REG.RPART.DT` |
 | e1071 | `CLS.E1071.NB`, `REG.E1071.SVM` |
-| glmnet | `REG.GLMNET.ENET` |
-| ranger | `REG.RANGER.RF` |
+| glmnet | `CLS.GLMNET.ENET`, `REG.GLMNET.ENET` |
+| ranger | `CLS.RANGER.RF`, `REG.RANGER.RF` |
+| nnet | multi-class `CLS.STATS.LR` (multinomial regression) |
 | keras, tensorflow | `CLS.KERAS.DNN`, `REG.KERAS.DNN` (also need Python, see below) |
 | reticulate | every class with `SKLEARN`, `CATEGORY_ENCODERS` or `PYLMNN` in its name |
 | fastDummies | `ENC.FASTDUMMIES.OHE` |

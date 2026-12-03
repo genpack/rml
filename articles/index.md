@@ -8,6 +8,8 @@
   transformers](https://genpack.github.io/rml/articles/rml-pipelines.md):
 - [3. Boosting with gradient
   transformers](https://genpack.github.io/rml/articles/rml-gradient-boosting.md):
+- [14. Multi-class
+  classification](https://genpack.github.io/rml/articles/rml-multiclass.md):
 - [4. Model and argument
   reference](https://genpack.github.io/rml/articles/rml-reference.md):
 - [7.

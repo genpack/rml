@@ -1,8 +1,9 @@
-# Output transformation of binary classifiers
+# Output transformation of classifiers
 
-Adds gradient transformer output (log-odds) to the predicted
-probabilities, applies the output function and converts to the
-configured `return` type. Used by all classifiers.
+Adds gradient transformer output (log-odds, or softmax margins for
+multi-class models) to the predicted probabilities, applies the output
+function and converts to the configured `return` type. Used by all
+classifiers.
 
 ## Usage
 
@@ -24,7 +25,8 @@ classifier_transform_yout(model, X, Y)
 
 - Y:
 
-  `data.frame` of predicted probabilities.
+  `data.frame` of predicted probabilities (one column for binary models,
+  one per class for multi-class models).
 
 ## Value
 

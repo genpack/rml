@@ -11,7 +11,7 @@ Inherits from CLASSIFIER-class."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">rml</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -28,6 +28,7 @@ Inherits from CLASSIFIER-class."></head><body>
     <li><a class="dropdown-item" href="../articles/rml-getting-started.html">1. Getting started with rml</a></li>
     <li><a class="dropdown-item" href="../articles/rml-pipelines.html">2. Pipelines with transformers</a></li>
     <li><a class="dropdown-item" href="../articles/rml-gradient-boosting.html">3. Boosting with gradient transformers</a></li>
+    <li><a class="dropdown-item" href="../articles/rml-multiclass.html">14. Multi-class classification</a></li>
     <li><a class="dropdown-item" href="../articles/rml-reference.html">4. Model and argument reference</a></li>
     <li><a class="dropdown-item" href="../articles/rml-troubleshooting.html">7. Troubleshooting</a></li>
     <li><hr class="dropdown-divider"></li>
@@ -84,13 +85,13 @@ their probabilities. It is a classifier, so <code>return</code>, thresholds and 
 <span class="r-in"><span><span class="va">m</span> <span class="op">=</span> <span class="fu">ENS.RML.AGGR</span><span class="op">(</span>verbose <span class="op">=</span> <span class="fl">0</span>, transformers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="CLS.STATS.LR-class.html">CLS.STATS.LR</a></span><span class="op">(</span>name <span class="op">=</span> <span class="st">'a'</span>, features.include <span class="op">=</span> <span class="st">'a'</span><span class="op">)</span>, <span class="fu"><a href="CLS.STATS.LR-class.html">CLS.STATS.LR</a></span><span class="op">(</span>name <span class="op">=</span> <span class="st">'b'</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">m</span><span class="op">$</span><span class="fu">fit</span><span class="op">(</span><span class="va">X</span>, <span class="va">y</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="fu">predict</span><span class="op">(</span><span class="va">X</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   AGGR61010_probs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1       0.8200776</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2       0.5964078</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3       0.4222087</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4       0.6840799</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5       0.1417011</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6       0.6530588</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   AGGR29357_probs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       0.8181133</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2       0.3274278</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3       0.1310155</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4       0.4641630</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5       0.3680559</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6       0.6653340</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

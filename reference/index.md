@@ -11,7 +11,7 @@ wrappers share `TRM.SKLEARN`.
   Abstract base class of all rml models
 - [`CLASSIFIER-class`](https://genpack.github.io/rml/reference/CLASSIFIER-class.md)
   [`CLASSIFIER`](https://genpack.github.io/rml/reference/CLASSIFIER-class.md)
-  : Abstract base class of binary classifiers
+  : Abstract base class of classifiers
 - [`REGRESSOR-class`](https://genpack.github.io/rml/reference/REGRESSOR-class.md)
   [`REGRESSOR`](https://genpack.github.io/rml/reference/REGRESSOR-class.md)
   : Abstract base class of regressors
@@ -19,14 +19,18 @@ wrappers share `TRM.SKLEARN`.
   [`TRM.SKLEARN`](https://genpack.github.io/rml/reference/TRM.SKLEARN-class.md)
   : Wrapper for scikit-learn transformers and models
 
-## Binary classifiers
+## Classifiers
 
-Classifiers that return a probability, logit or class for a binary
-target.
+Classifiers for binary and multi-class targets. They return
+probabilities, logits (softmax margins for multi-class targets) or
+classes.
 
 - [`CLS.E1071.NB-class`](https://genpack.github.io/rml/reference/CLS.E1071.NB-class.md)
   [`CLS.E1071.NB`](https://genpack.github.io/rml/reference/CLS.E1071.NB-class.md)
   : Naive Bayes classifier (e1071)
+- [`CLS.GLMNET.ENET-class`](https://genpack.github.io/rml/reference/CLS.GLMNET.ENET-class.md)
+  [`CLS.GLMNET.ENET`](https://genpack.github.io/rml/reference/CLS.GLMNET.ENET-class.md)
+  : Elastic net logistic regression (glmnet)
 - [`CLS.HDPENREG.FLASSO-class`](https://genpack.github.io/rml/reference/CLS.HDPENREG.FLASSO-class.md)
   [`CLS.HDPENREG.FLASSO`](https://genpack.github.io/rml/reference/CLS.HDPENREG.FLASSO-class.md)
   : Fused lasso logistic regression (HDPenReg)
@@ -36,6 +40,9 @@ target.
 - [`CLS.MLR-class`](https://genpack.github.io/rml/reference/CLS.MLR-class.md)
   [`CLS.MLR`](https://genpack.github.io/rml/reference/CLS.MLR-class.md)
   : Any mlr classification learner
+- [`CLS.RANGER.RF-class`](https://genpack.github.io/rml/reference/CLS.RANGER.RF-class.md)
+  [`CLS.RANGER.RF`](https://genpack.github.io/rml/reference/CLS.RANGER.RF-class.md)
+  : Random forest classifier (ranger)
 - [`CLS.RPART.DT-class`](https://genpack.github.io/rml/reference/CLS.RPART.DT-class.md)
   [`CLS.RPART.DT`](https://genpack.github.io/rml/reference/CLS.RPART.DT-class.md)
   : Decision tree classifier (rpart)
@@ -71,6 +78,9 @@ target.
   : XGBoost classifier (R xgboost)
 - [`gb_supporting_classifiers`](https://genpack.github.io/rml/reference/gb_supporting_classifiers.md)
   : Classifiers that support gradient transformers
+- [`mc_supporting_classifiers`](https://genpack.github.io/rml/reference/mc_supporting_classifiers.md)
+  [`mc_gb_supporting_classifiers`](https://genpack.github.io/rml/reference/mc_supporting_classifiers.md)
+  : Classifiers by multi-class capability
 
 ## Regressors
 
@@ -283,6 +293,8 @@ metric learning.
 - [`correlation()`](https://genpack.github.io/rml/reference/correlation.md)
   : Use this function to get correlation of two vectors with various
   metrics.
+- [`multiclass_performance()`](https://genpack.github.io/rml/reference/multiclass_performance.md)
+  : Performance of a multi-class classifier
 - [`scorer()`](https://genpack.github.io/rml/reference/scorer.md) :
   Computes various predictive performance scores between two binary
   columns of a table

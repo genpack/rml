@@ -6,6 +6,7 @@
 <url><loc>https://genpack.github.io/rml/articles/rml-ensembles-and-tools.html</loc></url>
 <url><loc>https://genpack.github.io/rml/articles/rml-getting-started.html</loc></url>
 <url><loc>https://genpack.github.io/rml/articles/rml-gradient-boosting.html</loc></url>
+<url><loc>https://genpack.github.io/rml/articles/rml-multiclass.html</loc></url>
 <url><loc>https://genpack.github.io/rml/articles/rml-neural-regression.html</loc></url>
 <url><loc>https://genpack.github.io/rml/articles/rml-pipelines.html</loc></url>
 <url><loc>https://genpack.github.io/rml/articles/rml-reference.html</loc></url>
@@ -24,9 +25,11 @@
 <url><loc>https://genpack.github.io/rml/reference/CATCONCATER-class.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/CLASSIFIER-class.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/CLS.E1071.NB-class.html</loc></url>
+<url><loc>https://genpack.github.io/rml/reference/CLS.GLMNET.ENET-class.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/CLS.HDPENREG.FLASSO-class.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/CLS.KERAS.DNN-class.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/CLS.MLR-class.html</loc></url>
+<url><loc>https://genpack.github.io/rml/reference/CLS.RANGER.RF-class.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/CLS.RPART.DT-class.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/CLS.SKLEARN-class.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/CLS.SKLEARN.DT-class.html</loc></url>
@@ -86,6 +89,8 @@
 <url><loc>https://genpack.github.io/rml/reference/build_model_from_template.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/build_model_instance_from_template.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/category_maps.html</loc></url>
+<url><loc>https://genpack.github.io/rml/reference/classifier_encode.html</loc></url>
+<url><loc>https://genpack.github.io/rml/reference/classifier_helpers.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/classifier_transform_yout.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/cluster_tree.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/column_tools.html</loc></url>
@@ -109,6 +114,7 @@
 <url><loc>https://genpack.github.io/rml/reference/log_loss.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/logit.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/mape.html</loc></url>
+<url><loc>https://genpack.github.io/rml/reference/mc_supporting_classifiers.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/model_features.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/model_from_config.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/model_make_unique_transformer_names.html</loc></url>
@@ -118,6 +124,7 @@
 <url><loc>https://genpack.github.io/rml/reference/model_types.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/model_update.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/moment.html</loc></url>
+<url><loc>https://genpack.github.io/rml/reference/multiclass_performance.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/na2median.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/numerize_columns.html</loc></url>
 <url><loc>https://genpack.github.io/rml/reference/ohe_input.html</loc></url>

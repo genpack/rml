@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">rml</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -38,6 +38,7 @@
     <li><a class="dropdown-item" href="../articles/rml-getting-started.html">1. Getting started with rml</a></li>
     <li><a class="dropdown-item" href="../articles/rml-pipelines.html">2. Pipelines with transformers</a></li>
     <li><a class="dropdown-item" href="../articles/rml-gradient-boosting.html">3. Boosting with gradient transformers</a></li>
+    <li><a class="dropdown-item" href="../articles/rml-multiclass.html">14. Multi-class classification</a></li>
     <li><a class="dropdown-item" href="../articles/rml-reference.html">4. Model and argument reference</a></li>
     <li><a class="dropdown-item" href="../articles/rml-troubleshooting.html">7. Troubleshooting</a></li>
     <li><hr class="dropdown-divider"></li>
@@ -517,8 +518,14 @@ them for early stopping.</td>
 <div class="section level2">
 <h2 id="classifier-arguments-class-classifier">Classifier arguments (class <code>CLASSIFIER</code>)<a class="anchor" aria-label="anchor" href="#classifier-arguments-class-classifier"></a>
 </h2>
-<p>All classifiers are binary: they model the probability of class
-1.</p>
+<p>Classifiers handle binary and multi-class targets. A binary target
+(0/1, logical, or any two labels) gives one column, the probability of
+class 1 (the second label). A target with three labels or more (factor,
+character or numeric) gives one column per class,
+<code>&lt;name&gt;_probs_&lt;class&gt;</code>. Classifiers marked
+<em>multi-class</em> below are trained once on all classes; the others
+are trained one-vs-rest (one binary model per class, probabilities
+normalised). See <code><a href="../articles/rml-multiclass.html">vignette('rml-multiclass')</a></code>.</p>
 <table class="table">
 <colgroup>
 <col width="33%">
@@ -535,20 +542,29 @@ them for early stopping.</td>
 <td><code>return</code></td>
 <td><code>'probs'</code></td>
 <td>
-<code>'probs'</code>, <code>'logit'</code> (log-odds) or
-<code>'class'</code> (0/1).</td>
+<code>'probs'</code>, <code>'logit'</code> (log-odds; softmax
+margins for multi-class) or <code>'class'</code> (0/1, or the most
+likely label).</td>
 </tr>
 <tr class="even">
+<td><code>classes</code></td>
+<td>labels of <code>y</code>
+</td>
+<td>Class labels in the order of the output columns; set it when a
+training sample may miss a class.</td>
+</tr>
+<tr class="odd">
 <td><code>return_type_in_output</code></td>
 <td><code>TRUE</code></td>
 <td>Add the return type to the output column name.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>threshold</code></td>
 <td>0.5</td>
-<td>Probability threshold for <code>return = 'class'</code>.</td>
+<td>Probability threshold for <code>return = 'class'</code>
+(binary).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>threshold_determination</code></td>
 <td><code>'set_as_config'</code></td>
 <td>
@@ -556,7 +572,7 @@ them for early stopping.</td>
 <code>'label_rate_quantile'</code> choose the threshold on the training
 data.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>metric</code></td>
 <td>
 <code>'gini'</code> (<code>'f1'</code> for class output)</td>
@@ -591,7 +607,8 @@ data.</td>
 <code>feval</code> (custom metric), <code>maximize</code>,
 <code>xgb_model</code>, <code>callbacks</code>, plus any booster
 parameter (<code>max_depth</code>, <code>eta</code>,
-<code>subsample</code>, …). Supports gradient transformers.</td>
+<code>subsample</code>, …). Multi-class (<code>multi:softprob</code>).
+Supports gradient transformers, also multi-class.</td>
 </tr>
 <tr class="even">
 <td><code>CLS.KERAS.DNN</code></td>
@@ -603,80 +620,104 @@ parameter (<code>max_depth</code>, <code>eta</code>,
 (custom list), <code>epochs</code> (5), <code>batch_size</code> (32),
 <code>optimizer</code> (‘adam’), <code>learning_rate</code> (1e-4),
 <code>loss</code>, kernel/activity L1/L2 penalties,
-<code>initializer_*</code>. Supports gradient transformers.</td>
+<code>initializer_*</code>. Multi-class (softmax output). Supports
+gradient transformers, also multi-class.</td>
 </tr>
 <tr class="odd">
 <td><code>CLS.STATS.LR</code></td>
-<td>stats</td>
-<td>Logistic regression with <code>glm</code>. Feature importance from
-coefficient p-values. Supports gradient transformers (as a glm
-offset).</td>
+<td>stats, nnet</td>
+<td>Logistic regression with <code>glm</code>; multinomial regression
+with <code><a href="https://rdrr.io/pkg/nnet/man/multinom.html" class="external-link">nnet::multinom</a></code> for multi-class targets. Feature
+importance from coefficient p-values. Supports gradient transformers (as
+an offset), also multi-class.</td>
 </tr>
 <tr class="even">
+<td><code>CLS.GLMNET.ENET</code></td>
+<td>glmnet</td>
+<td>Lasso / ridge / elastic net logistic regression with
+<code>cv.glmnet</code> (binomial or multinomial): <code>alpha</code>
+(1), <code>lambda_rule</code> (<code>lambda.min</code>),
+<code>nfolds</code> (5). Multi-class. Supports gradient transformers (as
+an offset), also multi-class.</td>
+</tr>
+<tr class="odd">
+<td><code>CLS.RANGER.RF</code></td>
+<td>ranger</td>
+<td>Probability random forest: <code>num.trees</code> (300),
+<code>num.threads</code> (1), other <code>ranger</code> arguments.
+Multi-class.</td>
+</tr>
+<tr class="even">
+<td><code>CLS.RPART.DT</code></td>
+<td>rpart</td>
+<td>Decision tree: <code>max_depth</code> (6), <code>min_leaf</code>
+(30), <code>cp</code> (0.001). Multi-class.</td>
+</tr>
+<tr class="odd">
 <td><code>CLS.SKLEARN.LR</code></td>
 <td>sklearn</td>
 <td>
 <code>LogisticRegression</code> arguments (<code>C</code>,
-<code>penalty</code>, <code>solver</code>, …). Numeric features
-only.</td>
+<code>penalty</code>, <code>solver</code>, …). Numeric features only.
+All <code>CLS.SKLEARN*</code> classes are multi-class.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>CLS.SKLEARN.DT</code></td>
 <td>sklearn</td>
 <td>
 <code>DecisionTreeClassifier</code> arguments
 (<code>max_depth</code>, …).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>CLS.SKLEARN.KNN</code></td>
 <td>sklearn</td>
 <td>
 <code>KNeighborsClassifier</code> arguments
 (<code>n_neighbors</code>, …).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>CLS.SKLEARN.SVM</code></td>
 <td>sklearn</td>
 <td>
 <code>SVC</code> arguments; <code>probability</code> is always
 TRUE.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>CLS.SKLEARN.MNB</code></td>
 <td>sklearn</td>
 <td>
 <code>MultinomialNB</code> on integer columns.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>CLS.SKLEARN.XGB</code></td>
 <td>xgboost (Python)</td>
 <td>
 <code>XGBClassifier</code> arguments (<code>n_estimators</code>,
 <code>max_depth</code>, …).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>CLS.MLR</code></td>
 <td>mlr</td>
 <td>
 <code>model_type</code>: any mlr classification learner (default
 <code>classif.gbm</code>).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>CLS.HDPENREG.FLASSO</code></td>
 <td>HDPenReg</td>
 <td>Fused lasso logistic regression: <code>lambda1</code>,
 <code>lambda2</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>CLS.SPARKLYR.GBT</code></td>
 <td>sparklyr</td>
 <td>Spark gradient boosted trees; <code>spark_home</code>,
 <code>spark_config</code>, <code>connection</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>CLS.E1071.NB</code></td>
 <td>e1071</td>
-<td>Naive Bayes.</td>
+<td>Naive Bayes. Multi-class.</td>
 </tr>
 </tbody>
 </table>

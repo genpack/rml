@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">rml</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.5.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -24,6 +24,7 @@
     <li><a class="dropdown-item" href="../articles/rml-getting-started.html">1. Getting started with rml</a></li>
     <li><a class="dropdown-item" href="../articles/rml-pipelines.html">2. Pipelines with transformers</a></li>
     <li><a class="dropdown-item" href="../articles/rml-gradient-boosting.html">3. Boosting with gradient transformers</a></li>
+    <li><a class="dropdown-item" href="../articles/rml-multiclass.html">14. Multi-class classification</a></li>
     <li><a class="dropdown-item" href="../articles/rml-reference.html">4. Model and argument reference</a></li>
     <li><a class="dropdown-item" href="../articles/rml-troubleshooting.html">7. Troubleshooting</a></li>
     <li><hr class="dropdown-divider"></li>
@@ -76,7 +77,7 @@
           <code><a href="CLASSIFIER-class.html">CLASSIFIER-class</a></code> <code><a href="CLASSIFIER-class.html">CLASSIFIER</a></code>
 
         </dt>
-        <dd>Abstract base class of binary classifiers</dd>
+        <dd>Abstract base class of classifiers</dd>
 
         <dt>
 
@@ -92,9 +93,9 @@
         </dt>
         <dd>Wrapper for scikit-learn transformers and models</dd>
       </dl></div><div class="section level2">
-      <h2 id="binary-classifiers">Binary classifiers<a class="anchor" aria-label="anchor" href="#binary-classifiers"></a></h2>
+      <h2 id="classifiers">Classifiers<a class="anchor" aria-label="anchor" href="#classifiers"></a></h2>
 
-      <div class="section-desc"><p>Classifiers that return a probability, logit or class for a binary target.</p></div>
+      <div class="section-desc"><p>Classifiers for binary and multi-class targets. They return probabilities, logits (softmax margins for multi-class targets) or classes.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -107,6 +108,13 @@
 
         </dt>
         <dd>Naive Bayes classifier (e1071)</dd>
+
+        <dt>
+
+          <code><a href="CLS.GLMNET.ENET-class.html">CLS.GLMNET.ENET-class</a></code> <code><a href="CLS.GLMNET.ENET-class.html">CLS.GLMNET.ENET</a></code>
+
+        </dt>
+        <dd>Elastic net logistic regression (glmnet)</dd>
 
         <dt>
 
@@ -128,6 +136,13 @@
 
         </dt>
         <dd>Any mlr classification learner</dd>
+
+        <dt>
+
+          <code><a href="CLS.RANGER.RF-class.html">CLS.RANGER.RF-class</a></code> <code><a href="CLS.RANGER.RF-class.html">CLS.RANGER.RF</a></code>
+
+        </dt>
+        <dd>Random forest classifier (ranger)</dd>
 
         <dt>
 
@@ -212,6 +227,13 @@
 
         </dt>
         <dd>Classifiers that support gradient transformers</dd>
+
+        <dt>
+
+          <code><a href="mc_supporting_classifiers.html">mc_supporting_classifiers</a></code> <code><a href="mc_supporting_classifiers.html">mc_gb_supporting_classifiers</a></code>
+
+        </dt>
+        <dd>Classifiers by multi-class capability</dd>
       </dl></div><div class="section level2">
       <h2 id="regressors">Regressors<a class="anchor" aria-label="anchor" href="#regressors"></a></h2>
 
@@ -741,6 +763,13 @@
 
         </dt>
         <dd>Use this function to get correlation of two vectors with various metrics.</dd>
+
+        <dt>
+
+          <code><a href="multiclass_performance.html">multiclass_performance()</a></code>
+
+        </dt>
+        <dd>Performance of a multi-class classifier</dd>
 
         <dt>
 

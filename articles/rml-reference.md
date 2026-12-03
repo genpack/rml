@@ -103,13 +103,21 @@ here are passed to the underlying algorithm.
 
 ## Classifier arguments (class `CLASSIFIER`)
 
-All classifiers are binary: they model the probability of class 1.
+Classifiers handle binary and multi-class targets. A binary target (0/1,
+logical, or any two labels) gives one column, the probability of class 1
+(the second label). A target with three labels or more (factor,
+character or numeric) gives one column per class,
+`<name>_probs_<class>`. Classifiers marked *multi-class* below are
+trained once on all classes; the others are trained one-vs-rest (one
+binary model per class, probabilities normalised). See
+[`vignette('rml-multiclass')`](https://genpack.github.io/rml/articles/rml-multiclass.md).
 
 | Argument | Default | Description |
 |----|----|----|
-| `return` | `'probs'` | `'probs'`, `'logit'` (log-odds) or `'class'` (0/1). |
+| `return` | `'probs'` | `'probs'`, `'logit'` (log-odds; softmax margins for multi-class) or `'class'` (0/1, or the most likely label). |
+| `classes` | labels of `y` | Class labels in the order of the output columns; set it when a training sample may miss a class. |
 | `return_type_in_output` | `TRUE` | Add the return type to the output column name. |
-| `threshold` | 0.5 | Probability threshold for `return = 'class'`. |
+| `threshold` | 0.5 | Probability threshold for `return = 'class'` (binary). |
 | `threshold_determination` | `'set_as_config'` | `'maximum_f1'`, `'maximum_chi'` or `'label_rate_quantile'` choose the threshold on the training data. |
 | `metric` | `'gini'` (`'f1'` for class output) | Main metric of the model, used by search tools. |
 
@@ -117,10 +125,13 @@ All classifiers are binary: they model the probability of class 1.
 
 | Class | Package | Key arguments (passed to the algorithm unless noted) |
 |----|----|----|
-| `CLS.XGBOOST` | xgboost | `nrounds` (100), `nthread` (1), `objective` (`'binary:logistic'`), `early_stopping_rounds`, `show_progress` (FALSE), `print_every_n`, `obj` (custom objective), `feval` (custom metric), `maximize`, `xgb_model`, `callbacks`, plus any booster parameter (`max_depth`, `eta`, `subsample`, …). Supports gradient transformers. |
-| `CLS.KERAS.DNN` | keras | `num_layers` (1), `first_layer_nodes` (128), `layer_nodes_ratio` (0.4), `layers_activation` (‘relu’), `layers_dropout` (0.25), `layers` (custom list), `epochs` (5), `batch_size` (32), `optimizer` (‘adam’), `learning_rate` (1e-4), `loss`, kernel/activity L1/L2 penalties, `initializer_*`. Supports gradient transformers. |
-| `CLS.STATS.LR` | stats | Logistic regression with `glm`. Feature importance from coefficient p-values. Supports gradient transformers (as a glm offset). |
-| `CLS.SKLEARN.LR` | sklearn | `LogisticRegression` arguments (`C`, `penalty`, `solver`, …). Numeric features only. |
+| `CLS.XGBOOST` | xgboost | `nrounds` (100), `nthread` (1), `objective` (`'binary:logistic'`), `early_stopping_rounds`, `show_progress` (FALSE), `print_every_n`, `obj` (custom objective), `feval` (custom metric), `maximize`, `xgb_model`, `callbacks`, plus any booster parameter (`max_depth`, `eta`, `subsample`, …). Multi-class (`multi:softprob`). Supports gradient transformers, also multi-class. |
+| `CLS.KERAS.DNN` | keras | `num_layers` (1), `first_layer_nodes` (128), `layer_nodes_ratio` (0.4), `layers_activation` (‘relu’), `layers_dropout` (0.25), `layers` (custom list), `epochs` (5), `batch_size` (32), `optimizer` (‘adam’), `learning_rate` (1e-4), `loss`, kernel/activity L1/L2 penalties, `initializer_*`. Multi-class (softmax output). Supports gradient transformers, also multi-class. |
+| `CLS.STATS.LR` | stats, nnet | Logistic regression with `glm`; multinomial regression with [`nnet::multinom`](https://rdrr.io/pkg/nnet/man/multinom.html) for multi-class targets. Feature importance from coefficient p-values. Supports gradient transformers (as an offset), also multi-class. |
+| `CLS.GLMNET.ENET` | glmnet | Lasso / ridge / elastic net logistic regression with `cv.glmnet` (binomial or multinomial): `alpha` (1), `lambda_rule` (`lambda.min`), `nfolds` (5). Multi-class. Supports gradient transformers (as an offset), also multi-class. |
+| `CLS.RANGER.RF` | ranger | Probability random forest: `num.trees` (300), `num.threads` (1), other `ranger` arguments. Multi-class. |
+| `CLS.RPART.DT` | rpart | Decision tree: `max_depth` (6), `min_leaf` (30), `cp` (0.001). Multi-class. |
+| `CLS.SKLEARN.LR` | sklearn | `LogisticRegression` arguments (`C`, `penalty`, `solver`, …). Numeric features only. All `CLS.SKLEARN*` classes are multi-class. |
 | `CLS.SKLEARN.DT` | sklearn | `DecisionTreeClassifier` arguments (`max_depth`, …). |
 | `CLS.SKLEARN.KNN` | sklearn | `KNeighborsClassifier` arguments (`n_neighbors`, …). |
 | `CLS.SKLEARN.SVM` | sklearn | `SVC` arguments; `probability` is always TRUE. |
@@ -129,7 +140,7 @@ All classifiers are binary: they model the probability of class 1.
 | `CLS.MLR` | mlr | `model_type`: any mlr classification learner (default `classif.gbm`). |
 | `CLS.HDPENREG.FLASSO` | HDPenReg | Fused lasso logistic regression: `lambda1`, `lambda2`. |
 | `CLS.SPARKLYR.GBT` | sparklyr | Spark gradient boosted trees; `spark_home`, `spark_config`, `connection`. |
-| `CLS.E1071.NB` | e1071 | Naive Bayes. |
+| `CLS.E1071.NB` | e1071 | Naive Bayes. Multi-class. |
 
 ## Regressors
 

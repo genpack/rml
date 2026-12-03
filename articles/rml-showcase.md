@@ -367,9 +367,9 @@ head(net$links, 8)
 table(net$nodes$type)
 #> 
 #> Binary Classifier            Binner              Data           Encoder 
-#>                 6                 1                 1                 2 
-#>         Ensembler Feature Generator            Mapper        Prediction 
-#>                 1                 1                 5                 1
+#>                 7                 1                 1                 2 
+#> Feature Generator            Mapper        Prediction 
+#>                 1                 5                 1
 ```
 
 ## An interactive model explorer with Shiny
