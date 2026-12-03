@@ -1,0 +1,708 @@
+# rml
+
+**rml builds networks of machine learning models.** Classifiers,
+regressors, encoders, scalers and feature generators from R and Python
+packages (stats, xgboost, rpart, e1071, glmnet, ranger, keras,
+scikit-learn, category_encoders and more) all share one interface, so
+you can stack them, nest them and boost one algorithm with another: a
+logistic regression boosted by xgboost, then boosted again by a neural
+network.
+
+``` r
+
+lr  = CLS.STATS.LR(name = 'lr')
+xgb = CLS.XGBOOST(name = 'xgb', nrounds = 100, gradient_transformers = list(lr))
+dnn = CLS.KERAS.DNN(name = 'dnn', epochs = 10, gradient_transformers = list(xgb))
+dnn$fit(X, y)   # fits lr, then xgb on top of lr, then dnn on top of xgb
+```
+
+## Installation
+
+rml and its companion package rutils are installed from GitHub:
+
+``` r
+
+# install.packages("remotes")
+remotes::install_github("genpack/rutils")
+remotes::install_github("genpack/rml")
+```
+
+Each algorithm needs its own package (xgboost, rpart, glmnet, keras, …),
+listed under `Suggests`, so install only those you use. The
+[installation section of Getting
+started](https://genpack.github.io/rml/articles/rml-getting-started.html#installation)
+lists the package behind every class, a one-line install for a complete
+setup and the Python modules. On Windows on ARM, use the native ARM64
+build of R: the x64 build from CRAN can fail to install packages under
+emulation. The scikit-learn and other Python-based classes reach Python
+through reticulate; see
+[`?python_setup`](https://genpack.github.io/rml/reference/python_setup.md)
+and the [troubleshooting
+article](https://genpack.github.io/rml/articles/rml-troubleshooting.html).
+
+## The idea
+
+### One base class, one class per package and algorithm
+
+Every model inherits from the abstract reference class `MODEL`.
+Classifiers inherit from `CLASSIFIER` and regressors from `REGRESSOR`,
+which add what all of them share: thresholds, metrics, cross-validation,
+charts and boosting. Each package and algorithm then gets its own class,
+named `TYPE.PACKAGE.ALGORITHM`:
+
+| Prefix | Type | Examples |
+|----|----|----|
+| `CLS` | Binary classifiers | `CLS.STATS.LR`, `CLS.XGBOOST`, `CLS.KERAS.DNN`, `CLS.RPART.DT`, `CLS.SKLEARN.KNN` |
+| `REG` | Regressors | `REG.STATS.LNR`, `REG.XGBOOST`, `REG.RANGER.RF`, `REG.GLMNET.ENET`, `REG.KERAS.DNN` |
+| `ENC` | Categorical encoders | `ENC.RML.TE`, `ENC.SKLEARN.OHE`, `ENC.CATEGORY_ENCODERS.JSTN` |
+| `MAP` | One-to-one mappers | `MAP.RML.ZFS`, `MAP.SKLEARN.QT`, `MAP.STATS.PCA`, `MAP.PYLMNN.LMNN` |
+| `BIN` | Binners and clustering | `BIN.RML.OBB`, `BIN.KMEANS.KMC`, `BIN.SMBINNING.OB` |
+| `FET` | Feature generators | `FET.RML.D2MUL`, `FET.SKLEARN.MFG` |
+| `FNT` | Function transformers | `FNT.RML.LOG`, `FNT.RML.LOGIT`, `FNT.RML.POLY` |
+| `ENS` | Ensemblers | `ENS.RML.AGGR`, `ENS.RML.BS` |
+
+All of them are used the same way: `model$fit(X, y)`,
+`model$predict(X)`, `model$performance(X, y)`,
+`model$performance.cv(X, y)`, `model$reset()` and `model$deep_copy()`.
+Arguments rml does not reserve for itself are passed on to the
+underlying algorithm. You can write your own class by inheriting from
+the class that fits your needs and still get everything else for free.
+
+### Transformers: models that feed models
+
+A model’s `transformers` are models too. When the model is fitted it
+fits its transformers, binds their outputs and trains on those columns;
+[`predict()`](https://rdrr.io/r/stats/predict.html) runs the same chain.
+A classifier can therefore be a feature of another classifier
+(stacking), an encoder can feed a scaler that feeds a clustering model
+that feeds a target encoder, and so on to any depth. Add the identity
+mapper `MAP.RML.IDT` to keep the raw columns next to the transformed
+ones.
+
+### Gradient transformers: boosting across algorithms
+
+A model’s `gradient_transformers` are its **base models**. The model
+starts from their output and learns to correct it, which is the idea
+behind gradient boosting, except that every stage can be a different
+algorithm.
+
+- **Regressors** are trained on the residual `y - g`, where `g` is the
+  gradient transformer’s prediction, and add `g` back when predicting.
+  Every regressor gets this from `REGRESSOR`.
+- **Binary classifiers** correct the base model on the log-odds scale,
+  `P(y = 1) = sigmoid(g + f(x))`. This needs support from the algorithm:
+  `CLS.XGBOOST` uses `g` as the base margin, `CLS.STATS.LR` as a `glm`
+  offset and `CLS.KERAS.DNN` adds it inside a custom logistic loss.
+  [`gb_supporting_classifiers()`](https://genpack.github.io/rml/reference/gb_supporting_classifiers.md)
+  lists them.
+
+When a model has several gradient transformers their outputs are
+combined into one before it learns the correction
+(`gradient_transformers_aggregator`, the mean by default). A gradient
+transformer can also be the name of a column holding a known offset,
+such as the score of a production model.
+
+### Networks of models
+
+Because transformers and gradient transformers nest freely, a single
+model object can be a whole network. `model$plot.network()` draws it;
+this one is the `three_level_boost` network from the [config
+gallery](https://genpack.github.io/rml/articles/rml-config-gallery.html),
+a scikit-learn lasso boosted by xgboost, boosted again by a logistic
+regression, each with its own feature transformers:
+
+![A network of rml models: transformers feed each model, and gradient
+transformers link a scikit-learn lasso, an xgboost model and a logistic
+regression in a three-level boosting
+chain.](reference/figures/README-network.png)
+
+## Quick start
+
+``` r
+
+library(rml)
+
+set.seed(42)
+n = 2000
+X = data.frame(age = runif(n, 18, 80), income = rlnorm(n, 10, 0.5),
+               score = rnorm(n), tenure = rpois(n, 5),
+               region = sample(c('north', 'south', 'east', 'west'), n, replace = TRUE))
+y = as.numeric(runif(n) < plogis(-4 + 0.05*X$age + 0.8*X$score + 0.1*X$tenure))
+train = sample(n, 1500)
+
+# A classifier
+lr = CLS.STATS.LR(name = 'lr', features.include = c('age', 'income', 'score', 'tenure'))
+lr$fit(X[train, ], y[train])
+lr$performance(X[-train, ], y[-train], metrics = c('gini', 'log_loss'))
+
+# Transformers: the raw numeric columns plus a target-encoded region, fed to xgboost
+numerics = c('age', 'income', 'score', 'tenure')
+xgb = CLS.XGBOOST(name = 'xgb', nrounds = 100, max_depth = 3, eta = 0.1,
+                  transformers = list(MAP.RML.IDT(name = 'raw', features.include = numerics),
+                                      ENC.RML.TE(name = 'te', features.include = 'region')))
+xgb$fit(X[train, ], y[train])
+xgb$performance(X[-train, ], y[-train], metrics = 'gini')
+
+# Gradient transformers: xgboost learns only what the logistic regression missed
+lr_boosted_by_xgb = CLS.XGBOOST(name = 'lr_xgb', nrounds = 60, max_depth = 3, eta = 0.1,
+                                gradient_transformers = list(lr$deep_copy()),
+                                features.exclude = 'region')
+lr_boosted_by_xgb$fit(X[train, ], y[train])
+lr_boosted_by_xgb$performance(X[-train, ], y[-train], metrics = 'gini')
+
+# The same for regression: xgboost trained on the residual of a linear model
+y_reg = 2*X$score + 0.01*sqrt(X$income) + sin(X$age / 10) + rnorm(n)
+lm = REG.STATS.LNR(name = 'lm', features.exclude = 'region')
+boosted = REG.XGBOOST(name = 'lm_xgb', nrounds = 100, max_depth = 3, eta = 0.1,
+                      features.exclude = 'region', gradient_transformers = list(lm))
+boosted$fit(X[train, ], y_reg[train])
+boosted$performance(X[-train, ], y_reg[-train], metrics = c('mae', 'rmse'))
+# Share of the variance explained by each boosting stage
+boosted$plot.variance_explained(X[-train, ], y_reg[-train])
+
+# Save and load the whole network
+model_save(boosted, tempdir())
+boosted2 = model_load('lm_xgb', tempdir())
+```
+
+## Networks from config files
+
+The same networks can be written in yaml or json and built with
+[`model_from_config()`](https://genpack.github.io/rml/reference/model_from_config.md),
+which keeps model architectures readable, comparable and under version
+control:
+
+``` yaml
+model:
+  class: CLS.XGBOOST
+  name: xgb_boosts_scorecard
+  hyper_parameters: {nrounds: 120, max_depth: 3, eta: 0.05}
+  transformers:
+  - {class: MAP.RML.IDT, name: numerics, features: [age, income, tenure]}
+  - {class: ENC.RML.TE, name: employment_rate, features: [employment]}
+  gradient_transformers:
+  - class: CLS.STATS.LR
+    name: base_scorecard
+    transformers:
+    - {class: MAP.RML.ZFS, name: linear, features: [tenure, num_accounts]}
+    - {class: FNT.RML.LOG, name: log_income, features: [income]}
+```
+
+``` r
+
+model = model_from_config('network.yml')
+model$fit(X, y)
+model$plot.network()
+```
+
+## More features
+
+- **Preprocessing and sampling** in every model’s config: missing value
+  masking, outlier trimming, column filters, and up-sampling,
+  down-sampling or SMOTE of the training rows (`smp.*` settings).
+- **Thresholds and metrics**: probability, logit or class output;
+  thresholds chosen for maximum F1 and other criteria;
+  [`correlation()`](https://genpack.github.io/rml/reference/correlation.md)
+  and `error_metrics` cover Gini, AUC, log loss, lift, F1, MAE, RMSE,
+  MAPE and more.
+- **Model search**:
+  [`evaluate_models()`](https://genpack.github.io/rml/reference/evaluate_models.md),
+  [`service_models()`](https://genpack.github.io/rml/reference/service_models.md),
+  [`feature_booster()`](https://genpack.github.io/rml/reference/feature_booster.md),
+  [`hp_booster()`](https://genpack.github.io/rml/reference/hp_booster.md)
+  and templates
+  ([`build_model_from_template()`](https://genpack.github.io/rml/reference/build_model_from_template.md))
+  to cross-validate and compare many models.
+- **Charts**: network diagrams, feature importance, actual against
+  predicted, residuals, learning curves, variance explained per boosting
+  stage, and model comparison charts
+  ([`plot_metrics()`](https://genpack.github.io/rml/reference/plot_metrics.md)
+  and friends), interactive with plotly when it is installed.
+- **Parallel fitting** of transformers and models.
+
+## Learn more
+
+The [documentation site](https://genpack.github.io/rml/) has a help page
+for every class and function and these articles:
+
+- [Getting
+  started](https://genpack.github.io/rml/articles/rml-getting-started.html)
+- [Pipelines with
+  transformers](https://genpack.github.io/rml/articles/rml-pipelines.html)
+- [Boosting with gradient
+  transformers](https://genpack.github.io/rml/articles/rml-gradient-boosting.html)
+- [Model and argument
+  reference](https://genpack.github.io/rml/articles/rml-reference.html)
+- [Transformers: encoders, mappers, binners, clustering and feature
+  generators](https://genpack.github.io/rml/articles/rml-transformers.html)
+- [Ensembles, boosters, model search and
+  tools](https://genpack.github.io/rml/articles/rml-ensembles-and-tools.html)
+- [Troubleshooting](https://genpack.github.io/rml/articles/rml-troubleshooting.html)
+- [Showcase: R and scikit-learn models, interactive charts and model
+  networks](https://genpack.github.io/rml/articles/rml-showcase.html)
+- [Model networks from config files: a
+  gallery](https://genpack.github.io/rml/articles/rml-config-gallery.html)
+- [Regression: comparing
+  regressors](https://genpack.github.io/rml/articles/rml-regression.html)
+- [Boosting regressors with gradient
+  transformers](https://genpack.github.io/rml/articles/rml-regression-boosting.html)
+- [Neural network regression with
+  keras](https://genpack.github.io/rml/articles/rml-neural-regression.html)
+
+Inside R, `browseVignettes('rml')` lists them and
+[`?MODEL`](https://genpack.github.io/rml/reference/MODEL-class.md)
+describes the settings shared by all models.
+
+## License
+
+MIT © Nima Ramezani
+
+# Package index
+
+## Base classes
+
+Every model inherits from `MODEL`. Classifiers and regressors add what
+they share through `CLASSIFIER` and `REGRESSOR`; the scikit-learn
+wrappers share `TRM.SKLEARN`.
+
+- [`MODEL-class`](https://genpack.github.io/rml/reference/MODEL-class.md)
+  [`MODEL`](https://genpack.github.io/rml/reference/MODEL-class.md) :
+  Abstract base class of all rml models
+- [`CLASSIFIER-class`](https://genpack.github.io/rml/reference/CLASSIFIER-class.md)
+  [`CLASSIFIER`](https://genpack.github.io/rml/reference/CLASSIFIER-class.md)
+  : Abstract base class of binary classifiers
+- [`REGRESSOR-class`](https://genpack.github.io/rml/reference/REGRESSOR-class.md)
+  [`REGRESSOR`](https://genpack.github.io/rml/reference/REGRESSOR-class.md)
+  : Abstract base class of regressors
+- [`TRM.SKLEARN-class`](https://genpack.github.io/rml/reference/TRM.SKLEARN-class.md)
+  [`TRM.SKLEARN`](https://genpack.github.io/rml/reference/TRM.SKLEARN-class.md)
+  : Wrapper for scikit-learn transformers and models
+
+## Binary classifiers
+
+Classifiers that return a probability, logit or class for a binary
+target.
+
+- [`CLS.E1071.NB-class`](https://genpack.github.io/rml/reference/CLS.E1071.NB-class.md)
+  [`CLS.E1071.NB`](https://genpack.github.io/rml/reference/CLS.E1071.NB-class.md)
+  : Naive Bayes classifier (e1071)
+- [`CLS.HDPENREG.FLASSO-class`](https://genpack.github.io/rml/reference/CLS.HDPENREG.FLASSO-class.md)
+  [`CLS.HDPENREG.FLASSO`](https://genpack.github.io/rml/reference/CLS.HDPENREG.FLASSO-class.md)
+  : Fused lasso logistic regression (HDPenReg)
+- [`CLS.KERAS.DNN-class`](https://genpack.github.io/rml/reference/CLS.KERAS.DNN-class.md)
+  [`CLS.KERAS.DNN`](https://genpack.github.io/rml/reference/CLS.KERAS.DNN-class.md)
+  : Deep neural network classifier (keras)
+- [`CLS.MLR-class`](https://genpack.github.io/rml/reference/CLS.MLR-class.md)
+  [`CLS.MLR`](https://genpack.github.io/rml/reference/CLS.MLR-class.md)
+  : Any mlr classification learner
+- [`CLS.RPART.DT-class`](https://genpack.github.io/rml/reference/CLS.RPART.DT-class.md)
+  [`CLS.RPART.DT`](https://genpack.github.io/rml/reference/CLS.RPART.DT-class.md)
+  : Decision tree classifier (rpart)
+- [`CLS.SKLEARN-class`](https://genpack.github.io/rml/reference/CLS.SKLEARN-class.md)
+  [`CLS.SKLEARN`](https://genpack.github.io/rml/reference/CLS.SKLEARN-class.md)
+  : Wrapper for scikit-learn binary classifiers
+- [`CLS.SKLEARN.DT-class`](https://genpack.github.io/rml/reference/CLS.SKLEARN.DT-class.md)
+  [`CLS.SKLEARN.DT`](https://genpack.github.io/rml/reference/CLS.SKLEARN.DT-class.md)
+  : Decision tree classifier (scikit-learn)
+- [`CLS.SKLEARN.KNN-class`](https://genpack.github.io/rml/reference/CLS.SKLEARN.KNN-class.md)
+  [`CLS.SKLEARN.KNN`](https://genpack.github.io/rml/reference/CLS.SKLEARN.KNN-class.md)
+  : K-nearest neighbours classifier (scikit-learn)
+- [`CLS.SKLEARN.LR-class`](https://genpack.github.io/rml/reference/CLS.SKLEARN.LR-class.md)
+  [`CLS.SKLEARN.LR`](https://genpack.github.io/rml/reference/CLS.SKLEARN.LR-class.md)
+  : Logistic regression (scikit-learn)
+- [`CLS.SKLEARN.MNB-class`](https://genpack.github.io/rml/reference/CLS.SKLEARN.MNB-class.md)
+  [`CLS.SKLEARN.MNB`](https://genpack.github.io/rml/reference/CLS.SKLEARN.MNB-class.md)
+  : Multinomial naive Bayes classifier (scikit-learn)
+- [`CLS.SKLEARN.SVM-class`](https://genpack.github.io/rml/reference/CLS.SKLEARN.SVM-class.md)
+  [`CLS.SKLEARN.SVM`](https://genpack.github.io/rml/reference/CLS.SKLEARN.SVM-class.md)
+  : Support vector machine classifier (scikit-learn)
+- [`CLS.SKLEARN.XGB-class`](https://genpack.github.io/rml/reference/CLS.SKLEARN.XGB-class.md)
+  [`CLS.SKLEARN.XGB`](https://genpack.github.io/rml/reference/CLS.SKLEARN.XGB-class.md)
+  : XGBoost classifier (Python xgboost)
+- [`CLS.SPARKLYR.GBT-class`](https://genpack.github.io/rml/reference/CLS.SPARKLYR.GBT-class.md)
+  [`CLS.SPARKLYR.GBT`](https://genpack.github.io/rml/reference/CLS.SPARKLYR.GBT-class.md)
+  : Gradient boosted trees on Spark (sparklyr)
+- [`CLS.STATS.LR-class`](https://genpack.github.io/rml/reference/CLS.STATS.LR-class.md)
+  [`CLS.STATS.LR`](https://genpack.github.io/rml/reference/CLS.STATS.LR-class.md)
+  : Logistic regression (stats::glm)
+- [`CLS.XGBOOST-class`](https://genpack.github.io/rml/reference/CLS.XGBOOST-class.md)
+  [`CLS.XGBOOST`](https://genpack.github.io/rml/reference/CLS.XGBOOST-class.md)
+  : XGBoost classifier (R xgboost)
+- [`gb_supporting_classifiers`](https://genpack.github.io/rml/reference/gb_supporting_classifiers.md)
+  : Classifiers that support gradient transformers
+
+## Regressors
+
+Regressors for a numeric target. All of them can be boosted by gradient
+transformers.
+
+- [`REG.E1071.SVM-class`](https://genpack.github.io/rml/reference/REG.E1071.SVM-class.md)
+  [`REG.E1071.SVM`](https://genpack.github.io/rml/reference/REG.E1071.SVM-class.md)
+  : Support vector regression (e1071)
+- [`REG.GLMNET.ENET-class`](https://genpack.github.io/rml/reference/REG.GLMNET.ENET-class.md)
+  [`REG.GLMNET.ENET`](https://genpack.github.io/rml/reference/REG.GLMNET.ENET-class.md)
+  : Elastic net regression (glmnet)
+- [`REG.KERAS.DNN-class`](https://genpack.github.io/rml/reference/REG.KERAS.DNN-class.md)
+  [`REG.KERAS.DNN`](https://genpack.github.io/rml/reference/REG.KERAS.DNN-class.md)
+  : Deep neural network regressor (keras)
+- [`REG.RANGER.RF-class`](https://genpack.github.io/rml/reference/REG.RANGER.RF-class.md)
+  [`REG.RANGER.RF`](https://genpack.github.io/rml/reference/REG.RANGER.RF-class.md)
+  : Random forest regressor (ranger)
+- [`REG.RPART.DT-class`](https://genpack.github.io/rml/reference/REG.RPART.DT-class.md)
+  [`REG.RPART.DT`](https://genpack.github.io/rml/reference/REG.RPART.DT-class.md)
+  : Decision tree regressor (rpart)
+- [`REG.SKLEARN.XGB-class`](https://genpack.github.io/rml/reference/REG.SKLEARN.XGB-class.md)
+  [`REG.SKLEARN.XGB`](https://genpack.github.io/rml/reference/REG.SKLEARN.XGB-class.md)
+  : XGBoost regressor (Python xgboost)
+- [`REG.STATS.LNR-class`](https://genpack.github.io/rml/reference/REG.STATS.LNR-class.md)
+  [`REG.STATS.LNR`](https://genpack.github.io/rml/reference/REG.STATS.LNR-class.md)
+  : Linear regression (stats::lm)
+- [`REG.XGBOOST-class`](https://genpack.github.io/rml/reference/REG.XGBOOST-class.md)
+  [`REG.XGBOOST`](https://genpack.github.io/rml/reference/REG.XGBOOST-class.md)
+  : XGBoost regressor (R xgboost)
+- [`REGRESSOR-class`](https://genpack.github.io/rml/reference/REGRESSOR-class.md)
+  [`REGRESSOR`](https://genpack.github.io/rml/reference/REGRESSOR-class.md)
+  : Abstract base class of regressors
+
+## Encoders
+
+Turn categorical columns into numeric features.
+
+- [`ENC.CATEGORY_ENCODERS-class`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS-class.md)
+  [`ENC.CATEGORY_ENCODERS`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS-class.md)
+  : Wrapper for encoders of the Python package category_encoders
+- [`ENC.CATEGORY_ENCODERS.CATB-class`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS.CATB-class.md)
+  [`ENC.CATEGORY_ENCODERS.CATB`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS.CATB-class.md)
+  : CatBoost encoder (category_encoders)
+- [`ENC.CATEGORY_ENCODERS.HLMRT-class`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS.HLMRT-class.md)
+  [`ENC.CATEGORY_ENCODERS.HLMRT`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS.HLMRT-class.md)
+  : Helmert encoder (category_encoders)
+- [`ENC.CATEGORY_ENCODERS.JSTN-class`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS.JSTN-class.md)
+  [`ENC.CATEGORY_ENCODERS.JSTN`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS.JSTN-class.md)
+  : James-Stein encoder (category_encoders)
+- [`ENC.CATEGORY_ENCODERS.TE-class`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS.TE-class.md)
+  [`ENC.CATEGORY_ENCODERS.TE`](https://genpack.github.io/rml/reference/ENC.CATEGORY_ENCODERS.TE-class.md)
+  : Target encoder (category_encoders)
+- [`ENC.FASTDUMMIES.OHE-class`](https://genpack.github.io/rml/reference/ENC.FASTDUMMIES.OHE-class.md)
+  [`ENC.FASTDUMMIES.OHE`](https://genpack.github.io/rml/reference/ENC.FASTDUMMIES.OHE-class.md)
+  : One-hot encoder (fastDummies)
+- [`ENC.RML.FE-class`](https://genpack.github.io/rml/reference/ENC.RML.FE-class.md)
+  [`ENC.RML.FE`](https://genpack.github.io/rml/reference/ENC.RML.FE-class.md)
+  : Feature encoder: numeric aggregates per category
+- [`ENC.RML.ME-class`](https://genpack.github.io/rml/reference/ENC.RML.ME-class.md)
+  [`ENC.RML.ME`](https://genpack.github.io/rml/reference/ENC.RML.ME-class.md)
+  : Model encoder: one model per category
+- [`ENC.RML.MEB-class`](https://genpack.github.io/rml/reference/ENC.RML.MEB-class.md)
+  [`ENC.RML.MEB`](https://genpack.github.io/rml/reference/ENC.RML.MEB-class.md)
+  : Model encoder with fallback to the global model
+- [`ENC.RML.TE-class`](https://genpack.github.io/rml/reference/ENC.RML.TE-class.md)
+  [`ENC.RML.TE`](https://genpack.github.io/rml/reference/ENC.RML.TE-class.md)
+  : Target encoder
+- [`ENC.SKLEARN.OHE-class`](https://genpack.github.io/rml/reference/ENC.SKLEARN.OHE-class.md)
+  [`ENC.SKLEARN.OHE`](https://genpack.github.io/rml/reference/ENC.SKLEARN.OHE-class.md)
+  : One-hot encoder (scikit-learn)
+- [`CATCONCATER-class`](https://genpack.github.io/rml/reference/CATCONCATER-class.md)
+  [`CATCONCATER`](https://genpack.github.io/rml/reference/CATCONCATER-class.md)
+  : Categorical concatenator
+
+## Mappers
+
+One-to-one column transformations such as scalers, projections and
+metric learning.
+
+- [`MAP.PYLMNN.LMNN-class`](https://genpack.github.io/rml/reference/MAP.PYLMNN.LMNN-class.md)
+  [`MAP.PYLMNN.LMNN`](https://genpack.github.io/rml/reference/MAP.PYLMNN.LMNN-class.md)
+  : Large margin nearest neighbour projection (pylmnn)
+- [`MAP.RML.IDT-class`](https://genpack.github.io/rml/reference/MAP.RML.IDT-class.md)
+  [`MAP.RML.IDT`](https://genpack.github.io/rml/reference/MAP.RML.IDT-class.md)
+  : Identity mapper
+- [`MAP.RML.MMS-class`](https://genpack.github.io/rml/reference/MAP.RML.MMS-class.md)
+  [`MAP.RML.MMS`](https://genpack.github.io/rml/reference/MAP.RML.MMS-class.md)
+  : Min-max scaler
+- [`MAP.RML.ZFS-class`](https://genpack.github.io/rml/reference/MAP.RML.ZFS-class.md)
+  [`MAP.RML.ZFS`](https://genpack.github.io/rml/reference/MAP.RML.ZFS-class.md)
+  : Z-factor (standard) scaler
+- [`MAP.SKLEARN.MMS-class`](https://genpack.github.io/rml/reference/MAP.SKLEARN.MMS-class.md)
+  [`MAP.SKLEARN.MMS`](https://genpack.github.io/rml/reference/MAP.SKLEARN.MMS-class.md)
+  : Min-max scaler (scikit-learn)
+- [`MAP.SKLEARN.NRM-class`](https://genpack.github.io/rml/reference/MAP.SKLEARN.NRM-class.md)
+  [`MAP.SKLEARN.NRM`](https://genpack.github.io/rml/reference/MAP.SKLEARN.NRM-class.md)
+  : Row normaliser (scikit-learn)
+- [`MAP.SKLEARN.QT-class`](https://genpack.github.io/rml/reference/MAP.SKLEARN.QT-class.md)
+  [`MAP.SKLEARN.QT`](https://genpack.github.io/rml/reference/MAP.SKLEARN.QT-class.md)
+  : Quantile transformer (scikit-learn)
+- [`MAP.SKLEARN.ZFS-class`](https://genpack.github.io/rml/reference/MAP.SKLEARN.ZFS-class.md)
+  [`MAP.SKLEARN.ZFS`](https://genpack.github.io/rml/reference/MAP.SKLEARN.ZFS-class.md)
+  : Standard scaler (scikit-learn)
+- [`MAP.STATS.PCA-class`](https://genpack.github.io/rml/reference/MAP.STATS.PCA-class.md)
+  [`MAP.STATS.PCA`](https://genpack.github.io/rml/reference/MAP.STATS.PCA-class.md)
+  : Principal component analysis (stats::prcomp)
+
+## Binners and clustering
+
+- [`BIN.KMEANS.KMC-class`](https://genpack.github.io/rml/reference/BIN.KMEANS.KMC-class.md)
+  [`BIN.KMEANS.KMC`](https://genpack.github.io/rml/reference/BIN.KMEANS.KMC-class.md)
+  : K-means cluster binner (stats::kmeans)
+- [`BIN.RML.GROUPER-class`](https://genpack.github.io/rml/reference/BIN.RML.GROUPER-class.md)
+  [`BIN.RML.GROUPER`](https://genpack.github.io/rml/reference/BIN.RML.GROUPER-class.md)
+  : Categorical feature grouper
+- [`BIN.RML.OBB-class`](https://genpack.github.io/rml/reference/BIN.RML.OBB-class.md)
+  [`BIN.RML.OBB`](https://genpack.github.io/rml/reference/BIN.RML.OBB-class.md)
+  : Optimal binary binner
+- [`BIN.SKLEARN.KMC-class`](https://genpack.github.io/rml/reference/BIN.SKLEARN.KMC-class.md)
+  [`BIN.SKLEARN.KMC`](https://genpack.github.io/rml/reference/BIN.SKLEARN.KMC-class.md)
+  : K-means cluster binner (scikit-learn)
+- [`BIN.SMBINNING.OB-class`](https://genpack.github.io/rml/reference/BIN.SMBINNING.OB-class.md)
+  [`BIN.SMBINNING.OB`](https://genpack.github.io/rml/reference/BIN.SMBINNING.OB-class.md)
+  : Optimal binner (smbinning)
+- [`cluster_tree()`](https://genpack.github.io/rml/reference/cluster_tree.md)
+  : Hierarchical clustering tree
+- [`elbow()`](https://genpack.github.io/rml/reference/elbow.md) : Use
+  this function to find the best number of clusters
+- [`best_num_clusters()`](https://genpack.github.io/rml/reference/best_num_clusters.md)
+  : Best number of clusters
+
+## Feature generators and function transformers
+
+- [`FET.RML.D2MUL-class`](https://genpack.github.io/rml/reference/FET.RML.D2MUL-class.md)
+  [`FET.RML.D2MUL`](https://genpack.github.io/rml/reference/FET.RML.D2MUL-class.md)
+  : Degree-2 multiplier
+- [`FET.SKLEARN.MFG-class`](https://genpack.github.io/rml/reference/FET.SKLEARN.MFG-class.md)
+  [`FET.SKLEARN.MFG`](https://genpack.github.io/rml/reference/FET.SKLEARN.MFG-class.md)
+  : Polynomial feature generator (scikit-learn)
+- [`FNT.RML.INV-class`](https://genpack.github.io/rml/reference/FNT.RML.INV-class.md)
+  [`FNT.RML.INV`](https://genpack.github.io/rml/reference/FNT.RML.INV-class.md)
+  : Inverse transformer
+- [`FNT.RML.LOG-class`](https://genpack.github.io/rml/reference/FNT.RML.LOG-class.md)
+  [`FNT.RML.LOG`](https://genpack.github.io/rml/reference/FNT.RML.LOG-class.md)
+  : Logarithm transformer
+- [`FNT.RML.LOGIT-class`](https://genpack.github.io/rml/reference/FNT.RML.LOGIT-class.md)
+  [`FNT.RML.LOGIT`](https://genpack.github.io/rml/reference/FNT.RML.LOGIT-class.md)
+  : Logit transformer
+- [`FNT.RML.POLY-class`](https://genpack.github.io/rml/reference/FNT.RML.POLY-class.md)
+  [`FNT.RML.POLY`](https://genpack.github.io/rml/reference/FNT.RML.POLY-class.md)
+  : Polynomial function transformer
+
+## Ensemblers
+
+- [`ENS.RML.AGGR-class`](https://genpack.github.io/rml/reference/ENS.RML.AGGR-class.md)
+  [`ENS.RML.AGGR`](https://genpack.github.io/rml/reference/ENS.RML.AGGR-class.md)
+  : Aggregating ensembler
+- [`ENS.RML.BS-class`](https://genpack.github.io/rml/reference/ENS.RML.BS-class.md)
+  [`ENS.RML.BS`](https://genpack.github.io/rml/reference/ENS.RML.BS-class.md)
+  : Binary supervisor ensembler
+
+## Building, saving and managing models
+
+- [`model_from_config()`](https://genpack.github.io/rml/reference/model_from_config.md)
+  : Build a model from a yaml or json config
+- [`model_save()`](https://genpack.github.io/rml/reference/model_save.md)
+  [`model_load()`](https://genpack.github.io/rml/reference/model_save.md)
+  : Save and load models
+- [`model_reset()`](https://genpack.github.io/rml/reference/model_reset.md)
+  : Reset a model
+- [`model_update()`](https://genpack.github.io/rml/reference/model_update.md)
+  : Rebuild a model with current class definitions
+- [`model_size()`](https://genpack.github.io/rml/reference/model_size.md)
+  : Memory used by a model
+- [`model_types()`](https://genpack.github.io/rml/reference/model_types.md)
+  : Model types of a model network
+- [`model_features()`](https://genpack.github.io/rml/reference/model_features.md)
+  : Features used by a model network
+- [`model_make_unique_transformer_names()`](https://genpack.github.io/rml/reference/model_make_unique_transformer_names.md)
+  : Changes duplicated transformer names of a given model to ensure all
+  transformers have distinct names
+- [`build_model_from_template()`](https://genpack.github.io/rml/reference/build_model_from_template.md)
+  : builds a model object from a template which is given in a list of
+  templates.
+- [`build_model_instance_from_template()`](https://genpack.github.io/rml/reference/build_model_instance_from_template.md)
+  : Build one model from a template
+- [`default_templates`](https://genpack.github.io/rml/reference/default_templates.md)
+  : Default model templates
+
+## Fitting, comparing and searching models
+
+- [`fit_models()`](https://genpack.github.io/rml/reference/fit_models.md)
+  [`predict_models()`](https://genpack.github.io/rml/reference/fit_models.md)
+  : Fit or predict a list of models
+- [`service_models()`](https://genpack.github.io/rml/reference/service_models.md)
+  : Fit, score and rank a list of models
+- [`evaluate_models()`](https://genpack.github.io/rml/reference/evaluate_models.md)
+  [`evaluate_models.multicore()`](https://genpack.github.io/rml/reference/evaluate_models.md)
+  : Cross-validate a list of models
+- [`evaluate_features()`](https://genpack.github.io/rml/reference/evaluate_features.md)
+  : Score each column against the target
+- [`feature_booster()`](https://genpack.github.io/rml/reference/feature_booster.md)
+  : Try adding features to a model
+- [`hp_booster()`](https://genpack.github.io/rml/reference/hp_booster.md)
+  : Try values of one hyper-parameter
+
+## Metrics
+
+- [`correlation()`](https://genpack.github.io/rml/reference/correlation.md)
+  : Use this function to get correlation of two vectors with various
+  metrics.
+- [`scorer()`](https://genpack.github.io/rml/reference/scorer.md) :
+  Computes various predictive performance scores between two binary
+  columns of a table
+- [`scorer_downsampled()`](https://genpack.github.io/rml/reference/scorer_downsampled.md)
+  : Computes actual performance scores assuming the test set is
+  down-sampled for class 0, by 'weight' times The precision is expected
+  to be lower than scorer, but recall remains the same.
+- [`auc_binary()`](https://genpack.github.io/rml/reference/auc_binary.md)
+  : Area under the ROC curve
+- [`log_loss()`](https://genpack.github.io/rml/reference/log_loss.md) :
+  Logistic loss
+- [`rmse()`](https://genpack.github.io/rml/reference/error_metrics.md)
+  [`mae()`](https://genpack.github.io/rml/reference/error_metrics.md)
+  [`medae()`](https://genpack.github.io/rml/reference/error_metrics.md)
+  : Error metrics for numeric predictions
+- [`mape()`](https://genpack.github.io/rml/reference/mape.md)
+  [`geo_mape()`](https://genpack.github.io/rml/reference/mape.md) : Mean
+  absolute percentage error
+- [`cross_accuracy()`](https://genpack.github.io/rml/reference/binary_agreement.md)
+  [`cross_f1()`](https://genpack.github.io/rml/reference/binary_agreement.md)
+  : Accuracy and F1 between binary vectors
+- [`optSplit.chi()`](https://genpack.github.io/rml/reference/optimal_split.md)
+  [`optSplitColumns.f1()`](https://genpack.github.io/rml/reference/optimal_split.md)
+  [`optSplitColumns.chi()`](https://genpack.github.io/rml/reference/optimal_split.md)
+  [`dte()`](https://genpack.github.io/rml/reference/optimal_split.md)
+  [`optSplit.f1()`](https://genpack.github.io/rml/reference/optimal_split.md)
+  : Optimal binary split of a score
+- [`pmg_accuracy()`](https://genpack.github.io/rml/reference/xgboost_eval_functions.md)
+  [`pmg_gini()`](https://genpack.github.io/rml/reference/xgboost_eval_functions.md)
+  [`pmg_logloss()`](https://genpack.github.io/rml/reference/xgboost_eval_functions.md)
+  [`pmg_lift()`](https://genpack.github.io/rml/reference/xgboost_eval_functions.md)
+  : Custom xgboost evaluation functions
+
+## Charts
+
+- [`plot_metrics()`](https://genpack.github.io/rml/reference/plot_metrics.md)
+  [`plot_variance_explained()`](https://genpack.github.io/rml/reference/plot_metrics.md)
+  [`plot_residual_distributions()`](https://genpack.github.io/rml/reference/plot_metrics.md)
+  [`plot_metric_vs_time()`](https://genpack.github.io/rml/reference/plot_metrics.md)
+  [`plot_importance()`](https://genpack.github.io/rml/reference/plot_metrics.md)
+  : Compare models in charts
+
+- [`rml_palette()`](https://genpack.github.io/rml/reference/rml_charts.md)
+  [`chart_backend()`](https://genpack.github.io/rml/reference/rml_charts.md)
+  [`chart_scatter()`](https://genpack.github.io/rml/reference/rml_charts.md)
+  [`chart_distribution()`](https://genpack.github.io/rml/reference/rml_charts.md)
+  [`chart_bar()`](https://genpack.github.io/rml/reference/rml_charts.md)
+  [`chart_lines()`](https://genpack.github.io/rml/reference/rml_charts.md)
+  [`chart_pie()`](https://genpack.github.io/rml/reference/rml_charts.md)
+  [`chart_heatmap()`](https://genpack.github.io/rml/reference/rml_charts.md)
+  : Chart helpers used by rml plotters
+
+- [`plot_bindensity()`](https://genpack.github.io/rml/reference/plot_bindensity.md)
+  :
+
+  This function plots density of vector `x` for elements for which `y`
+  is 0 in black and another density plot for elements for which `y` is 1
+  in red.
+
+- [`binary_class_bar()`](https://genpack.github.io/rml/reference/binary_class_plots.md)
+  [`binary_class_pie()`](https://genpack.github.io/rml/reference/binary_class_plots.md)
+  : Interactive class counts by feature threshold
+
+## Data preparation
+
+- [`feature_info_numeric()`](https://genpack.github.io/rml/reference/feature_info.md)
+  [`feature_info_categorical()`](https://genpack.github.io/rml/reference/feature_info.md)
+  : Summary statistics of columns
+- [`group_features()`](https://genpack.github.io/rml/reference/group_features.md)
+  : Group columns by number of distinct values
+- [`remove_invariant_features()`](https://genpack.github.io/rml/reference/remove_invariant_features.md)
+  : Remove constant columns
+- [`trim_outliers()`](https://genpack.github.io/rml/reference/trim_outliers.md)
+  : Clip outliers
+- [`outlier()`](https://genpack.github.io/rml/reference/outlier.md) :
+  This function gets a vector and returns a vector of logical which is
+  TRUE if the corresponding value is an outlier
+- [`na2median()`](https://genpack.github.io/rml/reference/na2median.md)
+  : Imputes missing values with the median of non-existing values in
+  each column
+- [`scale_columns()`](https://genpack.github.io/rml/reference/scale_columns.md)
+  : Scale columns
+- [`numerize_columns()`](https://genpack.github.io/rml/reference/numerize_columns.md)
+  : Convert all columns to numeric
+- [`int_ordinals()`](https://genpack.github.io/rml/reference/int_ordinals.md)
+  : Convert whole-number columns to integer
+- [`encode_nominals()`](https://genpack.github.io/rml/reference/encode_nominals.md)
+  : Recode categorical values
+- [`column_rename()`](https://genpack.github.io/rml/reference/column_tools.md)
+  [`column_drop()`](https://genpack.github.io/rml/reference/column_tools.md)
+  : Drop or rename columns
+- [`ranker()`](https://genpack.github.io/rml/reference/ranker.md) : This
+  function gets a data.frame and replaces each cell with its rank among
+  all the cells in its column.
+- [`bucket_moments()`](https://genpack.github.io/rml/reference/bucket_moments.md)
+  : Bucket sums and counts
+- [`moment()`](https://genpack.github.io/rml/reference/moment.md) :
+  Returns desired moments of a given numeric vector
+- [`smart_divide()`](https://genpack.github.io/rml/reference/smart_divide.md)
+  : Division without infinite values
+- [`randint()`](https://genpack.github.io/rml/reference/randint.md) :
+  Random integers
+- [`logit_fwd()`](https://genpack.github.io/rml/reference/logit.md)
+  [`logit_inv()`](https://genpack.github.io/rml/reference/logit.md) :
+  Logit and inverse logit
+
+## Python, Spark and data structures
+
+- [`python_setup`](https://genpack.github.io/rml/reference/python_setup.md)
+  : Setting up Python for rml
+- [`spark.binchisq()`](https://genpack.github.io/rml/reference/spark_tools.md)
+  [`spark.optSplit.chi()`](https://genpack.github.io/rml/reference/spark_tools.md)
+  [`spark.dte()`](https://genpack.github.io/rml/reference/spark_tools.md)
+  [`spark.optSplitColumns.chi()`](https://genpack.github.io/rml/reference/spark_tools.md)
+  [`spark.optSplitColumns.f1()`](https://genpack.github.io/rml/reference/spark_tools.md)
+  [`spark.optSplit.f1()`](https://genpack.github.io/rml/reference/spark_tools.md)
+  [`spark.scorer()`](https://genpack.github.io/rml/reference/spark_tools.md)
+  : Optimal splits and scores on Spark tables
+- [`wt_colnames()`](https://genpack.github.io/rml/reference/widetable_helpers.md)
+  [`wt_as_matrix()`](https://genpack.github.io/rml/reference/widetable_helpers.md)
+  [`wt_as_data_frame()`](https://genpack.github.io/rml/reference/widetable_helpers.md)
+  : Helpers for data.frames and WIDETABLE objects
+- [`xgb_dmatrix()`](https://genpack.github.io/rml/reference/xgboost_helpers.md)
+  [`xgb_train()`](https://genpack.github.io/rml/reference/xgboost_helpers.md)
+  : xgboost helpers
+
+# Articles
+
+### Getting started
+
+- [1. Getting started with
+  rml](https://genpack.github.io/rml/articles/rml-getting-started.md):
+- [2. Pipelines with
+  transformers](https://genpack.github.io/rml/articles/rml-pipelines.md):
+- [3. Boosting with gradient
+  transformers](https://genpack.github.io/rml/articles/rml-gradient-boosting.md):
+- [4. Model and argument
+  reference](https://genpack.github.io/rml/articles/rml-reference.md):
+- [7.
+  Troubleshooting](https://genpack.github.io/rml/articles/rml-troubleshooting.md):
+
+### Building blocks
+
+- [5. Transformers: encoders, mappers, binners, clustering and feature
+  generators](https://genpack.github.io/rml/articles/rml-transformers.md):
+- [6. Ensembles, boosters, model search and
+  tools](https://genpack.github.io/rml/articles/rml-ensembles-and-tools.md):
+
+### Regression
+
+- [11. Regression: comparing regressors from R and Python
+  packages](https://genpack.github.io/rml/articles/rml-regression.md):
+- [12. Boosting regressors with gradient
+  transformers](https://genpack.github.io/rml/articles/rml-regression-boosting.md):
+- [13. Neural network regression with
+  keras](https://genpack.github.io/rml/articles/rml-neural-regression.md):
+
+### Showcases
+
+- [8. Showcase: comparing R and scikit-learn models, interactive charts
+  and model
+  networks](https://genpack.github.io/rml/articles/rml-showcase.md):
+- [9. Model networks from config files: a
+  gallery](https://genpack.github.io/rml/articles/rml-config-gallery.md):

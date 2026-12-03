@@ -1,0 +1,20 @@
+pandoc: 3.8.3
+pkgdown: 2.2.1
+pkgdown_sha: ~
+articles:
+  rml-config-gallery: rml-config-gallery.html
+  rml-ensembles-and-tools: rml-ensembles-and-tools.html
+  rml-getting-started: rml-getting-started.html
+  rml-gradient-boosting: rml-gradient-boosting.html
+  rml-neural-regression: rml-neural-regression.html
+  rml-pipelines: rml-pipelines.html
+  rml-reference: rml-reference.html
+  rml-regression-boosting: rml-regression-boosting.html
+  rml-regression: rml-regression.html
+  rml-showcase: rml-showcase.html
+  rml-transformers: rml-transformers.html
+  rml-troubleshooting: rml-troubleshooting.html
+last_built: 2026-12-03T23:29Z
+urls:
+  reference: https://genpack.github.io/rml/reference
+  article: https://genpack.github.io/rml/articles
