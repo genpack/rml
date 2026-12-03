@@ -101,6 +101,8 @@ dnn = CLS.KERAS.DNN(name = 'dnn', num_layers = 2, epochs = 10, gradient_transfor
 dnn$fit(X, y)   # fits lr, then xgb on top of lr, then dnn on top of xgb
 ```
 
+`vignette("rml-deep-learning")` runs this chain, with keras, and compares networks with xgboost.
+
 The same kind of chain with models available everywhere: a shallow xgboost boosted by a deeper xgboost,
 boosted by a logistic regression:
 

@@ -145,6 +145,7 @@ articles:
   contents:
   - rml-transformers
   - rml-ensembles-and-tools
+  - rml-deep-learning
 - title: Regression
   navbar: Regression
   contents:

@@ -1154,7 +1154,7 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
 
       config$epochs     <<- verify(config$epochs,     c('numeric', 'integer'), lengths = 1, default = 5) %>% as.integer
       config$callback   <<- verify(config$callback,   'function', default = function(epoch, logs){
-        cat('Epoch:', epoch, ' Loss:', logs$loss, 'Validation Loss:', logs$val_loss, '\n')})
+        if(config$verbose > 0){cat('Epoch:', epoch, ' Loss:', logs$loss, 'Validation Loss:', logs$val_loss, '\n')}})
       config$batch_size <<- verify(config$batch_size, c('numeric', 'integer'), lengths = 1, default = 32) %>% as.integer
       config$optimizer  <<- verify(config$optimizer, c('character', 'function'), lengths = 1, default = 'adam',
           domain = c('adadelta', 'adagrad', 'adam', 'adamax', 'nadam', 'rmsprop', 'sgd'))
@@ -1178,7 +1178,8 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
         # one-hot labels, then K unused columns matching the gradient columns of the output
         target = cbind(to_categorical(y, nc), matrix(0, length(y), nc))
       } else {
-        target = y %>% as.integer %>% as.matrix %>% cbind(NA)
+        # Second column is a placeholder: the custom loss only reads the first. Must be float to match the network output.
+        target = cbind(as.numeric(y), 0)
       }
 
       # Build the NN:
@@ -1222,9 +1223,11 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
         }
 
         # Compile the NN:
-        optmzr = parse(text = paste('optimizer', config$optimizer, sep = '_') %>% paste0('(lr = ', config$learning_rate, ')')) %>% eval
+        optmzr = get(paste('optimizer', config$optimizer, sep = '_'), envir = asNamespace('keras'))(learning_rate = config$learning_rate)
+        # categorical accuracy is meaningless for the (margins, gradient) output used with gradient transformers
+        mtrcs  = chif(is.empty(gradient_transformers), list('categorical_accuracy'), list())
         objects$model <<- objects$model %>%
-          compile(loss = config$loss, optimizer = optmzr, metrics = list('categorical_accuracy'))
+          compile(loss = config$loss, optimizer = optmzr, metrics = mtrcs)
       }
 
       if(inherits(X, 'WIDETABLE')){X = wt_as_matrix(X)}
@@ -1232,13 +1235,13 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
         objects$model$fit(X %>% data.matrix, target,
                           epochs = config$epochs,
                           batch_size = config$batch_size,
-                          validation_split = 0.2,
+                          validation_split = 0.2, verbose = as.integer(config$verbose > 0),
                           callbacks = list(callback_lambda(on_epoch_end = config$callback))) ->> objects$history
       } else {
         objects$model$fit(list(attr(y, 'gradient') %>% data.matrix, X %>% data.matrix), target,
                           epochs = config$epochs,
                           batch_size = config$batch_size,
-                          validation_split = 0.2,
+                          validation_split = 0.2, verbose = as.integer(config$verbose > 0),
                           callbacks = list(callback_lambda(on_epoch_end = config$callback))) ->> objects$history
         }
     },
@@ -1248,16 +1251,16 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
       if(is_multiclass()){
         nc = length(objects$classes)
         if(is.empty(gradient_transformers)){
-          return(objects$model$predict(X %>% data.matrix) %>% as.data.frame)
+          return(objects$model$predict(X %>% data.matrix, verbose = 0L) %>% as.data.frame)
         }
         # network margins only; gradient transformer margins are added later in transform_yout
-        M = objects$model$predict(list(matrix(0, nrow(X), nc), X %>% data.matrix))[, sequence(nc), drop = F]
+        M = objects$model$predict(list(matrix(0, nrow(X), nc), X %>% data.matrix), verbose = 0L)[, sequence(nc), drop = F]
         return(as.data.frame(softmax_rows(M)))
       }
       if(is.empty(gradient_transformers)){
-        XOUT = objects$model$predict(X %>% data.matrix) %>% as.data.frame %>% {.[,2, drop = F]}
+        XOUT = objects$model$predict(X %>% data.matrix, verbose = 0L) %>% as.data.frame %>% {.[,2, drop = F]}
       } else {
-        XOUT = objects$model$predict(list(rep(0, nrow(X)) %>% data.matrix, X %>% data.matrix))[,1] %>% logit_inv %>% as.data.frame
+        XOUT = objects$model$predict(list(rep(0, nrow(X)) %>% data.matrix, X %>% data.matrix), verbose = 0L)[,1] %>% logit_inv %>% as.data.frame
       }
     },
 

@@ -146,6 +146,11 @@
 #                             multinomial elastic net, supports gradient transformers) and CLS.RANGER.RF. New config 'classes',
 #                             multiclass_performance() and vignette 'rml-multiclass'. Fix: CLS.SKLEARN classifiers skipped the
 #                             CLASSIFIER fit steps (threshold determination) because MODEL$fit hid CLASSIFIER$fit.
+#                             Brought in from 2.2.4: vignette 'rml-deep-learning' (CLS.KERAS.DNN compared with and combined
+#                             with CLS.XGBOOST) and CLS.KERAS.DNN fixes: fitting with gradient transformers failed (integer
+#                             target vs float output); learning rate passed as 'learning_rate' instead of the removed 'lr';
+#                             keras progress bars and per-epoch messages follow config 'verbose'. Rplots.pdf removed from the
+#                             package sources.
 #
 # Versioning: x.y.z - increase z for a minor change or bug fix, y for a major change, x when features or packages are added.
 
