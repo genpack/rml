@@ -319,7 +319,7 @@ MODEL = setRefClass('MODEL',
           }
         }
         
-        XOUT = .self$model.predict(XFET)
+        XOUT = .self$predict_model(XFET)
         if(config$save_predictions){
           keep_prediction(XFET, XOUT)
         }
@@ -355,7 +355,7 @@ MODEL = setRefClass('MODEL',
 
     # Fitting with feature elimination (FE). Works only for model fitters which generate feature importance
     fit.fe = function(X, y){
-      .self$model.fit(X, y)
+      .self$fit_model(X, y)
       if('importance' %in% colnames(objects$features)){
         if(!is.null(config$fe.quantile)){
           threshold = objects$features$importance %>% quantile(probs = config$fe.quantile)
@@ -371,7 +371,7 @@ MODEL = setRefClass('MODEL',
             # .self$fit.distribution(X, y); fte = c()
             stop('No features left for training the model!')
           } else {
-            .self$model.fit(X[objects$features$fname], y)
+            .self$fit_model(X[objects$features$fname], y)
             fns = objects$features$fname
             ftk = fns[which(objects$features$importance > threshold)] # features to keep
             fte = chif(config$fe.recursive, fns %-% ftk, c())
@@ -410,6 +410,16 @@ MODEL = setRefClass('MODEL',
       rep(objects$model$mean, N) %>% as.data.frame
     },
 
+    # Calls the algorithm's model.fit(X, y) and model.predict(X). Classifiers override these two methods to train
+    # several binary models (one-vs-rest) when the algorithm does not support multi-class targets itself.
+    fit_model = function(X, y){
+      .self$model.fit(X, y)
+    },
+
+    predict_model = function(X){
+      .self$model.predict(X)
+    },
+
     # TRUE if the model's training uses the output of its gradient transformers.
     # Regressors and non-classifier models always can (the residual is computed in transform_yin).
     # Classifiers need algorithm-specific loss changes; override this method in your own class once supported.
@@ -435,10 +445,11 @@ MODEL = setRefClass('MODEL',
           y_grad = attr(y, 'gradient')
           smp_method <- verify(config$smp.method, 'character', domain = c('upsample', 'downsample', 'smote'), default = 'upsample') 
 
-          actual_ratio = mean(y)
           n_train_rows = length(y)
           
           if(!is.null(verify(config$smp.class_ratio, 'numeric', domain = c(.Machine$double.eps, 1 - .Machine$double.eps), null_allowed = T))){
+            assert(all(y %in% c(0, 1)), sprintf("Model %s: 'smp.class_ratio' needs a binary (0/1) target. Use 'smp.num_rows' or 'smp.sample_ratio' for multi-class targets.", name))
+            actual_ratio = mean(y)
             if(smp_method == 'downsample'){
               if(config$smp.class_ratio >= actual_ratio){
                 # downsample negative class, keep all positive class:
@@ -490,7 +501,10 @@ MODEL = setRefClass('MODEL',
           
           ind_2 = n_train_rows %>% sequence %>% sample(n_rows)
           X = X[ind[ind_2],]; y = y[ind[ind_2]]
-          if(!is.null(y_grad)){attr(y, 'gradient') <- y_grad[ind[ind_2]]}
+          if(!is.null(y_grad)){
+            # multi-class gradient transformers give a matrix (one column per class)
+            attr(y, 'gradient') <- chif(is.null(dim(y_grad)), y_grad[ind[ind_2]], y_grad[ind[ind_2], , drop = F])
+          }
         }
         
         # This code chunk must only be here. Please don't relocate it from here!
@@ -559,7 +573,7 @@ MODEL = setRefClass('MODEL',
         if(config$fe.enabled) {
           config$fe.recursive <<- verify(config$fe.recursive, 'logical', lengths = 1, domain = c(T,F), default = F)
           fit.fe(X, y)
-        } else {.self$model.fit(X, y)}
+        } else {.self$fit_model(X, y)}
         # todo: if(config$quad.enabled) {fit.quad(X, y)}
       }
       fitted <<- TRUE
@@ -664,6 +678,8 @@ MODEL = setRefClass('MODEL',
     y_gradient = function(X, y = NULL){
       nt = length(gradient_transformers)
       if(nt == 0){return(0)}
+      # Multi-class classifiers boost in softmax space: a matrix with one column of margins per class
+      if(inherits(.self, 'CLASSIFIER')){if(.self$is_multiclass()){return(multiclass_gradient(.self, X, y))}}
       YT = list()
       for(i in sequence(nt)){
         transformer = gradient_transformers[[i]]

@@ -2,7 +2,7 @@
 % Please edit documentation in R/classifiers.R
 \name{classifier_transform_yout}
 \alias{classifier_transform_yout}
-\title{Output transformation of binary classifiers}
+\title{Output transformation of classifiers}
 \usage{
 classifier_transform_yout(model, X, Y)
 }
@@ -11,12 +11,13 @@ classifier_transform_yout(model, X, Y)
 
 \item{X}{Input data.}
 
-\item{Y}{\code{data.frame} of predicted probabilities.}
+\item{Y}{\code{data.frame} of predicted probabilities (one column for binary models, one per class for multi-class models).}
 }
 \value{
 \code{data.frame}.
 }
 \description{
-Adds gradient transformer output (log-odds) to the predicted probabilities, applies the output function and converts to the configured \code{return} type. Used by all classifiers.
+Adds gradient transformer output (log-odds, or softmax margins for multi-class models) to the predicted probabilities,
+applies the output function and converts to the configured \code{return} type. Used by all classifiers.
 }
 \keyword{internal}

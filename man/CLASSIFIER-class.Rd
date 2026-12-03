@@ -4,12 +4,27 @@
 \name{CLASSIFIER-class}
 \alias{CLASSIFIER-class}
 \alias{CLASSIFIER}
-\title{Abstract base class of binary classifiers}
+\title{Abstract base class of classifiers}
 \description{
-All rml classifiers are binary: \code{model.predict()} returns the probability of class 1, and the
-\code{return} setting converts it to log-odds or 0/1 classes. When the classifier has gradient
-transformers their output (log-odds) is added before that conversion. Inherit from this class to write
-your own classifier: implement \code{model.fit(X, y)} and \code{model.predict(X)}.
+Base class of all rml classifiers, binary and multi-class. The number of classes is found from the target \code{y}
+when the model is fitted:
+\itemize{
+  \item \strong{Binary} (0/1, logical, or any target with two labels): \code{model.predict()} returns the probability of class 1
+    (the second label), and the \code{return} setting converts it to log-odds or 0/1 classes. Gradient transformer output
+    (log-odds) is added before that conversion.
+  \item \strong{Multi-class} (three labels or more, given as a factor, character or numeric vector): the model returns one
+    column per class, \code{<name>_probs_<class>}. With \code{return = 'logit'} the columns are softmax margins (log-probabilities
+    centred to mean zero per row); with \code{return = 'class'} there is one column holding the most likely label.
+    Gradient transformers must be multi-class classifiers with the same classes (or a set of margin columns, one per class):
+    their margins are added in softmax space, so the model learns a correction on top of them, as with multi-class gradient boosting.
+}
+Algorithms that support multi-class targets themselves (see \code{\link{mc_supporting_classifiers}}) are trained once on all classes.
+Any other classifier is trained one-vs-rest: one binary model per class, whose probabilities are normalised to sum to 1.
+
+Inherit from this class to write your own classifier: implement \code{model.fit(X, y)} and \code{model.predict(X)}.
+For a multi-class target \code{model.fit()} receives \code{y} coded as \code{0, 1, ..., K-1} (the position of the label in
+\code{objects$classes}, minus one). If your algorithm handles that natively, override \code{supports_multiclass()} to return TRUE and
+return a K-column probability matrix from \code{model.predict()}; otherwise do nothing and one-vs-rest is used.
 }
 
 \section{Configuration}{
@@ -18,10 +33,12 @@ Arguments specific to this class (see \code{\link{MODEL-class}} for arguments sh
 \describe{
   \item{\code{return}}{\code{'probs'} (default), \code{'logit'} or \code{'class'}.}
   \item{\code{return_type_in_output}}{Add the return type to the output column name. Default TRUE.}
-  \item{\code{threshold}}{Probability threshold for \code{return = 'class'}. Default 0.5.}
-  \item{\code{threshold_determination}}{\code{'set_as_config'} (default), \code{'maximum_f1'}, \code{'maximum_chi'} or \code{'label_rate_quantile'}: how the threshold is chosen on the training data.}
+  \item{\code{classes}}{Optional vector of class labels, in the order of the output columns. By default the levels of a factor target,
+    or the sorted unique values of any other target. Set it when a training sample may miss a class.}
+  \item{\code{threshold}}{Probability threshold for \code{return = 'class'} (binary only). Default 0.5.}
+  \item{\code{threshold_determination}}{\code{'set_as_config'} (default), \code{'maximum_f1'}, \code{'maximum_chi'} or \code{'label_rate_quantile'}: how the threshold is chosen on the training data (binary only).}
   \item{\code{metric}}{Main metric, default \code{'gini'} (\code{'f1'} for class output).}
-  \item{\code{metrics}}{Default metrics of \code{performance()}, default \code{'pearson'}.}
+  \item{\code{metrics}}{Default metrics of \code{performance()}: \code{'pearson'} for binary models, \code{'log_loss'} for multi-class models (see \code{\link{multiclass_performance}}).}
   \item{\code{sig_level}}{Significance level used by some subclasses. Default 0.1.}
 }
 }
@@ -29,11 +46,21 @@ Arguments specific to this class (see \code{\link{MODEL-class}} for arguments sh
 \section{Methods}{
 
 \describe{
-  \item{\code{predict_probs(X)}}{Probabilities of class 1 as a vector, whatever \code{return} is set to.}
+  \item{\code{predict_probs(X)}}{Class probabilities whatever \code{return} is set to: a vector (probability of class 1) for binary models,
+    a \code{data.frame} with one column per class for multi-class models.}
+  \item{\code{is_multiclass()}}{TRUE once the model is fitted on a target with more than two classes.}
+  \item{\code{supports_multiclass()}, \code{supports_multiclass_gradient_transformers()}, \code{supports_one_vs_rest()}}{What the algorithm can do with a multi-class target.}
   \item{\code{set_threshold(X, y)}}{Chooses \code{threshold} according to \code{threshold_determination}.}
 }
 }
 
+\examples{
+X = iris[1:4]
+m = CLS.RPART.DT(name = 'tree', verbose = 0)
+m$fit(X, iris$Species)
+head(m$predict(X))
+m$performance(X, iris$Species, metrics = c('accuracy', 'log_loss'))
+}
 \seealso{
-\code{\link{MODEL-class}}, \code{\link{classifier_transform_yout}}
+\code{\link{MODEL-class}}, \code{\link{classifier_transform_yout}}, \code{\link{multiclass_performance}}
 }

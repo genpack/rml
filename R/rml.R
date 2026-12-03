@@ -136,6 +136,17 @@
 #                             (iterationrange now includes its end); the grouper (get_map) used group_by_(), which dplyr 1.2
 #                             removed; vignette rml-neural-regression failed to knit when keras was not available.
 #
+# 2.6.0 (03 December 2026)  - Multi-class classifiers. CLASSIFIER finds the classes of y when fitted: binary targets work as before
+#                             (two labels such as 'no'/'yes' are now accepted), targets with three labels or more give one
+#                             probability column per class (return 'logit': softmax margins, 'class': the most likely label).
+#                             CLS.XGBOOST (multi:softprob), CLS.STATS.LR (nnet::multinom), CLS.RANGER.RF, CLS.RPART.DT,
+#                             CLS.E1071.NB, CLS.SKLEARN* and CLS.KERAS.DNN train on all classes; any other classifier is trained
+#                             one-vs-rest. Gradient transformers of multi-class models boost in softmax space (CLS.XGBOOST,
+#                             CLS.STATS.LR, CLS.GLMNET.ENET, CLS.KERAS.DNN). New classifiers CLS.GLMNET.ENET (binomial or
+#                             multinomial elastic net, supports gradient transformers) and CLS.RANGER.RF. New config 'classes',
+#                             multiclass_performance() and vignette 'rml-multiclass'. Fix: CLS.SKLEARN classifiers skipped the
+#                             CLASSIFIER fit steps (threshold determination) because MODEL$fit hid CLASSIFIER$fit.
+#
 # Versioning: x.y.z - increase z for a minor change or bug fix, y for a major change, x when features or packages are added.
 
 # Description for Roxygen
