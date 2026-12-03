@@ -30,11 +30,14 @@ reference:
   - CLASSIFIER-class
   - REGRESSOR-class
   - TRM.SKLEARN-class
-- title: Binary classifiers
-  desc: Classifiers that return a probability, logit or class for a binary target.
+- title: Classifiers
+  desc: >
+    Classifiers for binary and multi-class targets. They return probabilities, logits (softmax margins
+    for multi-class targets) or classes.
   contents:
   - starts_with("CLS.")
   - gb_supporting_classifiers
+  - mc_supporting_classifiers
 - title: Regressors
   desc: Regressors for a numeric target. All of them can be boosted by gradient transformers.
   contents:
@@ -85,6 +88,7 @@ reference:
 - title: Metrics
   contents:
   - correlation
+  - multiclass_performance
   - scorer
   - scorer_downsampled
   - auc_binary
@@ -133,6 +137,7 @@ articles:
   - rml-getting-started
   - rml-pipelines
   - rml-gradient-boosting
+  - rml-multiclass
   - rml-reference
   - rml-troubleshooting
 - title: Building blocks
