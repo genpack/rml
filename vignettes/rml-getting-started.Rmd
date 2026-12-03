@@ -30,6 +30,124 @@ package) or `MAP.RML.ZFS` (mapper written in rml, z-factor scaling). The types a
 classifiers), `REG` (regressors), `ENC` (encoders), `MAP` (one-to-one mappers), `BIN` (binners), `FET`
 (feature generators), `FNT` (function transformers) and `ENS` (ensemblers).
 
+## Installation
+
+### R
+
+rml needs R 4.0.0 or later. Use the R build that matches your processor:
+
+* **Windows on Intel or AMD (x64)**, **macOS** and **Linux**: install R from [CRAN](https://cran.r-project.org/).
+* **Windows on ARM (Snapdragon / Copilot+ PCs)**: CRAN only offers the x64 build of R for Windows, which runs
+  on ARM under emulation. Under emulation, R processes that load some compiled packages (rlang among them) can
+  exit with an error code, so package installs fail with messages such as
+  `ERROR: lazy loading failed for package 'rml'`. Install the native ARM64 build instead. It is built by the R
+  community, not by CRAN, and published at
+  [github.com/r-devel/windows-arm64/releases](https://github.com/r-devel/windows-arm64/releases): download the
+  installer of the current release (for example `R-4.6.1-aarch64.exe`) and run it. Its
+  `install.packages()` gets ARM64 binaries from [R-universe](https://cran.r-universe.dev) without any setup.
+  Packages that must be built from source also need the ARM64 toolchain,
+  [Rtools45 aarch64](https://cran.r-project.org/bin/windows/Rtools/rtools45/rtools.html).
+  Check which build you are running with `R.version$arch`: it should say `aarch64`.
+  Python must match R's architecture (see *Python* below), and TensorFlow, which the keras classes need,
+  has no native Windows ARM64 build.
+
+### rml and the packages it always needs
+
+rml and its companion package rutils are installed from GitHub. dplyr and magrittr come from CRAN and are
+installed with them.
+
+```{r install-rml, eval = FALSE}
+install.packages("remotes")
+remotes::install_github("genpack/rutils")
+remotes::install_github("genpack/rml")
+```
+
+### Packages for each algorithm
+
+Each algorithm is only loaded when you use its class, so install the packages of the classes you need:
+
+| R package | Needed for |
+| --- | --- |
+| xgboost | `CLS.XGBOOST`, `REG.XGBOOST` |
+| rpart | `CLS.RPART.DT`, `REG.RPART.DT` |
+| e1071 | `CLS.E1071.NB`, `REG.E1071.SVM` |
+| glmnet | `REG.GLMNET.ENET` |
+| ranger | `REG.RANGER.RF` |
+| keras, tensorflow | `CLS.KERAS.DNN`, `REG.KERAS.DNN` (also need Python, see below) |
+| reticulate | every class with `SKLEARN`, `CATEGORY_ENCODERS` or `PYLMNN` in its name |
+| fastDummies | `ENC.FASTDUMMIES.OHE` |
+| smbinning | `BIN.SMBINNING.OB` |
+| skmeans | spherical k-means in the clustering tools |
+| mlr | `CLS.MLR` |
+| HDPenReg | `CLS.HDPENREG.FLASSO` |
+| sparklyr, dbplyr | `CLS.SPARKLYR.GBT` and the `spark.*` functions |
+
+### Packages for charts, configs and tools
+
+| R package | Used for |
+| --- | --- |
+| plotly | interactive charts (base graphics are used without it) |
+| DiagrammeR, visNetwork or igraph | `plot.network()` diagrams (the first one installed is used) |
+| DT, htmlwidgets, crosstalk, reshape2 | interactive tables and `binary_class_bar()` / `binary_class_pie()` |
+| yaml, jsonlite | `model_from_config()` with yaml or json configs |
+| doParallel | fitting models in parallel |
+| purrr, stringr | the model search tools |
+| knitr, rmarkdown | building these vignettes |
+
+To install all the CRAN packages for a complete setup:
+
+```{r install-all, eval = FALSE}
+install.packages(c(
+  # algorithms
+  "xgboost", "rpart", "e1071", "glmnet", "ranger", "fastDummies", "smbinning", "skmeans",
+  # Python bridge and neural networks
+  "reticulate", "keras", "tensorflow",
+  # charts, configs and tools
+  "plotly", "DiagrammeR", "visNetwork", "igraph", "DT", "htmlwidgets", "crosstalk", "reshape2",
+  "yaml", "jsonlite", "doParallel", "purrr", "stringr", "knitr", "rmarkdown"))
+# Optional: Spark, mlr and fused lasso classifiers
+install.packages(c("sparklyr", "dbplyr", "mlr", "HDPenReg"))
+```
+
+Some of these packages may not be available for every platform or R version; `install.packages()` reports
+the ones it could not install, and the rest of rml works without them.
+
+### Python
+
+The Python-based classes run through reticulate and need these Python modules:
+
+| Python module | Needed for |
+| --- | --- |
+| scikit-learn, joblib | `CLS.SKLEARN.*`, `MAP.SKLEARN.*`, `ENC.SKLEARN.OHE`, `BIN.SKLEARN.KMC`, `FET.SKLEARN.MFG` |
+| xgboost | `CLS.SKLEARN.XGB`, `REG.SKLEARN.XGB` |
+| category_encoders | `ENC.CATEGORY_ENCODERS.*` |
+| pylmnn | `MAP.PYLMNN.LMNN` (metric learning) |
+| smote-variants | `smp.method = 'smote'` up-sampling |
+| tensorflow | `CLS.KERAS.DNN`, `REG.KERAS.DNN` |
+
+The simplest setup lets reticulate manage the Python. Run this in a new R session before creating any
+Python-based model (or put it in `~/.Rprofile`):
+
+```{r install-python, eval = FALSE}
+reticulate::py_require(c("scikit-learn", "joblib", "xgboost", "category_encoders",
+                         "pylmnn", "smote-variants", "tensorflow"))
+```
+
+To use a Python of your own instead, and for common errors, see `?python_setup` and the *Troubleshooting*
+vignette. Python must have the same architecture as R.
+
+### Check your setup
+
+```{r check-setup, eval = FALSE}
+R.version$arch    # x86_64, or aarch64 for ARM64 R
+pkgs = c("xgboost", "rpart", "e1071", "glmnet", "ranger", "keras", "reticulate", "plotly", "DiagrammeR", "yaml")
+sapply(pkgs, requireNamespace, quietly = TRUE)
+if(requireNamespace("reticulate", quietly = TRUE))
+  sapply(c("sklearn", "xgboost", "category_encoders", "pylmnn", "tensorflow"), reticulate::py_module_available)
+```
+
+## A first model
+
 ```{r, message = FALSE}
 library(rml)
 ```

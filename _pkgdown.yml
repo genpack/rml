@@ -1,0 +1,153 @@
+url: https://genpack.github.io/rml/
+
+template:
+  bootstrap: 5
+  bslib:
+    primary: "#2c6e8f"
+
+home:
+  title: "rml: networks of machine learning models in R"
+  description: >
+    Build networks of classifiers, regressors and transformers from R and Python packages,
+    and boost one algorithm with another.
+
+navbar:
+  structure:
+    left: [intro, reference, articles]
+    right: [search, github]
+  components:
+    intro:
+      text: Get started
+      href: articles/rml-getting-started.html
+
+reference:
+- title: Base classes
+  desc: >
+    Every model inherits from `MODEL`. Classifiers and regressors add what they share through
+    `CLASSIFIER` and `REGRESSOR`; the scikit-learn wrappers share `TRM.SKLEARN`.
+  contents:
+  - MODEL-class
+  - CLASSIFIER-class
+  - REGRESSOR-class
+  - TRM.SKLEARN-class
+- title: Binary classifiers
+  desc: Classifiers that return a probability, logit or class for a binary target.
+  contents:
+  - starts_with("CLS.")
+  - gb_supporting_classifiers
+- title: Regressors
+  desc: Regressors for a numeric target. All of them can be boosted by gradient transformers.
+  contents:
+  - starts_with("REG.")
+- title: Encoders
+  desc: Turn categorical columns into numeric features.
+  contents:
+  - starts_with("ENC.")
+  - CATCONCATER-class
+- title: Mappers
+  desc: One-to-one column transformations such as scalers, projections and metric learning.
+  contents:
+  - starts_with("MAP.")
+- title: Binners and clustering
+  contents:
+  - starts_with("BIN.")
+  - cluster_tree
+  - elbow
+  - best_num_clusters
+- title: Feature generators and function transformers
+  contents:
+  - starts_with("FET.")
+  - starts_with("FNT.")
+- title: Ensemblers
+  contents:
+  - starts_with("ENS.")
+- title: Building, saving and managing models
+  contents:
+  - model_from_config
+  - model_save
+  - model_reset
+  - model_update
+  - model_size
+  - model_types
+  - model_features
+  - model_make_unique_transformer_names
+  - build_model_from_template
+  - build_model_instance_from_template
+  - default_templates
+- title: Fitting, comparing and searching models
+  contents:
+  - fit_models
+  - service_models
+  - evaluate_models
+  - evaluate_features
+  - feature_booster
+  - hp_booster
+- title: Metrics
+  contents:
+  - correlation
+  - scorer
+  - scorer_downsampled
+  - auc_binary
+  - log_loss
+  - rmse
+  - mape
+  - cross_accuracy
+  - optSplit.chi
+  - pmg_accuracy
+- title: Charts
+  contents:
+  - plot_metrics
+  - rml_charts
+  - plot_bindensity
+  - binary_class_bar
+- title: Data preparation
+  contents:
+  - feature_info_numeric
+  - group_features
+  - remove_invariant_features
+  - trim_outliers
+  - outlier
+  - na2median
+  - scale_columns
+  - numerize_columns
+  - int_ordinals
+  - encode_nominals
+  - column_rename
+  - ranker
+  - bucket_moments
+  - moment
+  - smart_divide
+  - randint
+  - logit_fwd
+- title: Python, Spark and data structures
+  contents:
+  - python_setup
+  - spark.binchisq
+  - wt_colnames
+  - xgb_dmatrix
+
+articles:
+- title: Getting started
+  navbar: Getting started
+  contents:
+  - rml-getting-started
+  - rml-pipelines
+  - rml-gradient-boosting
+  - rml-reference
+  - rml-troubleshooting
+- title: Building blocks
+  navbar: Building blocks
+  contents:
+  - rml-transformers
+  - rml-ensembles-and-tools
+- title: Regression
+  navbar: Regression
+  contents:
+  - rml-regression
+  - rml-regression-boosting
+  - rml-neural-regression
+- title: Showcases
+  navbar: Showcases
+  contents:
+  - rml-showcase
+  - rml-config-gallery
