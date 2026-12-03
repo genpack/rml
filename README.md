@@ -29,7 +29,10 @@ remotes::install_github("genpack/rml")
 ```
 
 Each algorithm needs its own package (xgboost, rpart, glmnet, keras, ...), listed under `Suggests`, so
-install only those you use. The scikit-learn and other Python-based classes reach Python through
+install only those you use. The [installation section of Getting started](https://genpack.github.io/rml/articles/rml-getting-started.html#installation)
+lists the package behind every class, a one-line install for a complete setup and the Python modules.
+On Windows on ARM, use the native ARM64 build of R: the x64 build from CRAN can fail to install packages
+under emulation. The scikit-learn and other Python-based classes reach Python through
 reticulate; see `?python_setup` and the [troubleshooting article](https://genpack.github.io/rml/articles/rml-troubleshooting.html).
 
 ## The idea
