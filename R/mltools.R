@@ -830,7 +830,7 @@ remove_invariant_features = function(X){
 get_map = function(X, y, source, target, encoding = 'target_ratio'){
   mu = mean(y)
   if(encoding == 'target_ratio'){
-    suppressWarnings({X %>% cbind(label = y) %>% group_by_(source) %>% summarise(cnt  = length(label), ratio = mean(label), suml = sum(label)) %>% arrange(ratio) -> tbl})
+    suppressWarnings({X %>% cbind(label = y) %>% group_by(dplyr::across(dplyr::all_of(source))) %>% summarise(cnt  = length(label), ratio = mean(label), suml = sum(label)) %>% arrange(ratio) -> tbl})
   } else if (encoding == 'flasso'){
     fl = CLS.HDPENREG.FLASSO(lambda1 = 5, lambda2 = 1, transformers = list(ENC.FASTDUMMIES.OHE(name = 'D', features.include = source)))
     fl$fit(X, y)

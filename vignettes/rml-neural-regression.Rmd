@@ -272,7 +272,7 @@ plot_metric_vs_time(models, Xte, yte, metric = 'rmse')
 ```
 
 The network is far ahead of the linear model and the random forest. On this data xgboost is ahead of
-it: `r round(100*var(2.5*(X$age > 60) + 1.5*(X$x5 > 0.7))/var(y))`% of the variance of `y` comes from two sharp thresholds, which
+it: `r if(run) round(100*var(2.5*(X$age > 60) + 1.5*(X$x5 > 0.7))/var(y)) else 'about 12'`% of the variance of `y` comes from two sharp thresholds, which
 trees represent exactly with one split each. The network approximates a step with a steep but smooth curve, and its residuals
 against `age` show what is left: too high just below 60, too low just above.
 

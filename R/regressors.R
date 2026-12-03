@@ -413,7 +413,9 @@ REG.XGBOOST = setRefClass('REG.XGBOOST', contains = "REGRESSOR",
 
                        model.predict_iterations = function(X, iterations){
                          D = xgb_dmatrix(X[objects$features$fname] %>% na2zero)
-                         sapply(iterations, function(k) stats::predict(objects$model, D, iterationrange = c(1, k + 1)))
+                         # xgboost >= 2 includes the end of iterationrange; older versions excluded it
+                         last = as.integer(utils::packageVersion('xgboost') < '2.0.0')
+                         sapply(iterations, function(k) stats::predict(objects$model, D, iterationrange = c(1, k + last)))
                        }
                        
                      )

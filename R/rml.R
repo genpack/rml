@@ -132,6 +132,10 @@
 #                             no longer uses the kernel regularizer for the bias. New vignette 'rml-neural-regression'
 #                             (13) and tests in test-keras-regressor.R.
 #
+# 2.5.1 (03 December 2026)  - Fixes for current package versions: learning curves of REG.XGBOOST failed with xgboost >= 2
+#                             (iterationrange now includes its end); the grouper (get_map) used group_by_(), which dplyr 1.2
+#                             removed; vignette rml-neural-regression failed to knit when keras was not available.
+#
 # Versioning: x.y.z - increase z for a minor change or bug fix, y for a major change, x when features or packages are added.
 
 # Description for Roxygen
