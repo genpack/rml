@@ -231,12 +231,16 @@ for every class and function and these articles:
   transformers](https://genpack.github.io/rml/articles/rml-pipelines.html)
 - [Boosting with gradient
   transformers](https://genpack.github.io/rml/articles/rml-gradient-boosting.html)
+- [Multi-class
+  classification](https://genpack.github.io/rml/articles/rml-multiclass.html)
 - [Model and argument
   reference](https://genpack.github.io/rml/articles/rml-reference.html)
 - [Transformers: encoders, mappers, binners, clustering and feature
   generators](https://genpack.github.io/rml/articles/rml-transformers.html)
 - [Ensembles, boosters, model search and
   tools](https://genpack.github.io/rml/articles/rml-ensembles-and-tools.html)
+- [Deep neural networks with keras, compared with
+  XGBoost](https://genpack.github.io/rml/articles/rml-deep-learning.html)
 - [Troubleshooting](https://genpack.github.io/rml/articles/rml-troubleshooting.html)
 - [Showcase: R and scikit-learn models, interactive charts and model
   networks](https://genpack.github.io/rml/articles/rml-showcase.html)
@@ -703,6 +707,8 @@ metric learning.
   generators](https://genpack.github.io/rml/articles/rml-transformers.md):
 - [6. Ensembles, boosters, model search and
   tools](https://genpack.github.io/rml/articles/rml-ensembles-and-tools.md):
+- [10. Deep neural networks with keras, compared with
+  XGBoost](https://genpack.github.io/rml/articles/rml-deep-learning.md):
 
 ### Regression
 

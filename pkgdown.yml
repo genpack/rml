@@ -3,6 +3,7 @@ pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
   rml-config-gallery: rml-config-gallery.html
+  rml-deep-learning: rml-deep-learning.html
   rml-ensembles-and-tools: rml-ensembles-and-tools.html
   rml-getting-started: rml-getting-started.html
   rml-gradient-boosting: rml-gradient-boosting.html
@@ -15,7 +16,7 @@ articles:
   rml-showcase: rml-showcase.html
   rml-transformers: rml-transformers.html
   rml-troubleshooting: rml-troubleshooting.html
-last_built: 2026-12-03T23:34Z
+last_built: 2026-12-04T00:27Z
 urls:
   reference: https://genpack.github.io/rml/reference
   article: https://genpack.github.io/rml/articles

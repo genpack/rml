@@ -8,11 +8,13 @@
 `REG.KERAS.DNN` is rml’s deep neural network regressor: a dense
 feed-forward network built with keras and tensorflow, with one linear
 output unit and a regression loss. It is the regression counterpart of
-`CLS.KERAS.DNN` (see `vignette("rml-deep-learning")`) and has the same
-hidden layer settings. Like every rml regressor it has `fit(X, y)`,
-`predict(X)` and `performance(X, y)`, it can have transformers, it can
-be a transformer of another model, and it can boost, or be boosted by,
-any other regressor through `gradient_transformers`.
+`CLS.KERAS.DNN` (see
+[`vignette("rml-deep-learning")`](https://genpack.github.io/rml/articles/rml-deep-learning.md))
+and has the same hidden layer settings. Like every rml regressor it has
+`fit(X, y)`, `predict(X)` and `performance(X, y)`, it can have
+transformers, it can be a transformer of another model, and it can
+boost, or be boosted by, any other regressor through
+`gradient_transformers`.
 
 This vignette trains it on the problem of
 [`vignette("rml-regression")`](https://genpack.github.io/rml/articles/rml-regression.md),

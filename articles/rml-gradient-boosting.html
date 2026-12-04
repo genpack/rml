@@ -45,6 +45,7 @@
     <li><h6 class="dropdown-header" data-toc-skip>Building blocks</h6></li>
     <li><a class="dropdown-item" href="../articles/rml-transformers.html">5. Transformers: encoders, mappers, binners, clustering and feature generators</a></li>
     <li><a class="dropdown-item" href="../articles/rml-ensembles-and-tools.html">6. Ensembles, boosters, model search and tools</a></li>
+    <li><a class="dropdown-item" href="../articles/rml-deep-learning.html">10. Deep neural networks with keras, compared with XGBoost</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Regression</h6></li>
     <li><a class="dropdown-item" href="../articles/rml-regression.html">11. Regression: comparing regressors from R and Python packages</a></li>
@@ -199,6 +200,8 @@ xgboost model is a gradient transformer of the neural network:</p>
 <span><span class="va">xgb</span> <span class="op">=</span> <span class="fu"><a href="../reference/CLS.XGBOOST-class.html">CLS.XGBOOST</a></span><span class="op">(</span>name <span class="op">=</span> <span class="st">'xgb'</span>, nrounds <span class="op">=</span> <span class="fl">50</span>, gradient_transformers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">lr</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">dnn</span> <span class="op">=</span> <span class="fu"><a href="../reference/CLS.KERAS.DNN-class.html">CLS.KERAS.DNN</a></span><span class="op">(</span>name <span class="op">=</span> <span class="st">'dnn'</span>, num_layers <span class="op">=</span> <span class="fl">2</span>, epochs <span class="op">=</span> <span class="fl">10</span>, gradient_transformers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">xgb</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">dnn</span><span class="op">$</span><span class="fu">fit</span><span class="op">(</span><span class="va">X</span>, <span class="va">y</span><span class="op">)</span>   <span class="co"># fits lr, then xgb on top of lr, then dnn on top of xgb</span></span></code></pre></div>
+<p><code><a href="../articles/rml-deep-learning.html">vignette("rml-deep-learning")</a></code> runs this chain, with
+keras, and compares networks with xgboost.</p>
 <p>The same kind of chain with models available everywhere: a shallow
 xgboost boosted by a deeper xgboost, boosted by a logistic
 regression:</p>

@@ -21,6 +21,8 @@
   generators](https://genpack.github.io/rml/articles/rml-transformers.md):
 - [6. Ensembles, boosters, model search and
   tools](https://genpack.github.io/rml/articles/rml-ensembles-and-tools.md):
+- [10. Deep neural networks with keras, compared with
+  XGBoost](https://genpack.github.io/rml/articles/rml-deep-learning.md):
 
 ### Regression
 

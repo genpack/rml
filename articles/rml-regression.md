@@ -357,12 +357,12 @@ results = rbind(results, cbind(reference, fit_seconds = NA))
 round(results[order(results[, 'mae'], decreasing = TRUE), ], 3)
 #>                 mae  rmse r_squared fit_seconds
 #> training_mean 3.119 3.958     0.000          NA
-#> lasso         2.198 2.697     0.536       0.069
-#> lm            2.138 2.643     0.554       0.010
-#> tree          1.840 2.392     0.635       0.062
-#> svm           0.959 1.310     0.890       1.005
-#> rf            0.884 1.223     0.904       2.734
-#> xgb           0.556 0.719     0.967       0.212
+#> lasso         2.198 2.697     0.536       0.072
+#> lm            2.138 2.643     0.554       0.011
+#> tree          1.840 2.392     0.635       0.060
+#> svm           0.959 1.310     0.890       0.938
+#> rf            0.884 1.223     0.904       2.606
+#> xgb           0.556 0.719     0.967       0.211
 #> true_signal   0.402 0.506     0.984          NA
 ```
 
