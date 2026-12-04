@@ -149,8 +149,9 @@
 #                             Brought in from 2.2.4: vignette 'rml-deep-learning' (CLS.KERAS.DNN compared with and combined
 #                             with CLS.XGBOOST) and CLS.KERAS.DNN fixes: fitting with gradient transformers failed (integer
 #                             target vs float output); learning rate passed as 'learning_rate' instead of the removed 'lr';
-#                             keras progress bars and per-epoch messages follow config 'verbose'. Rplots.pdf removed from the
-#                             package sources.
+#                             keras progress bars and per-epoch messages follow config 'verbose'. CLS.KERAS.DNN also works when
+#                             reticulate loads Keras 3 (compile through the model's method, losses written with tensorflow ops,
+#                             one-hot labels built in R). Rplots.pdf removed from the package sources.
 #
 # Versioning: x.y.z - increase z for a minor change or bug fix, y for a major change, x when features or packages are added.
 

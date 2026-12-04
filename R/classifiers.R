@@ -1172,11 +1172,13 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
       # number of classes: 2 for binary targets, K for multi-class targets coded 0, ..., K-1
       nc = as.integer(max(2, length(objects$classes)))
       multi = is_multiclass()
+      # one-hot labels built in R: keras' to_categorical() depends on which Python keras reticulate loaded
+      onehot = diag(nc)[as.integer(y) + 1, , drop = F]
       if(is.empty(gradient_transformers)){
-        target = to_categorical(y, nc)
+        target = onehot
       } else if(multi){
         # one-hot labels, then K unused columns matching the gradient columns of the output
-        target = cbind(to_categorical(y, nc), matrix(0, length(y), nc))
+        target = cbind(onehot, matrix(0, length(y), nc))
       } else {
         # Second column is a placeholder: the custom loss only reads the first. Must be float to match the network output.
         target = cbind(as.numeric(y), 0)
@@ -1199,10 +1201,10 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
         } else if(multi){
           # Softmax cross-entropy of the network's margins plus the gradient transformers' margins (first nc columns: network, last nc: gradient)
           config$loss <<- function(y_true, y_pred){
-            K <- backend()
+            tf <- tensorflow::tf
             z <- y_pred[, 1:nc] + y_pred[, (nc + 1):(2*nc)]
             y <- y_true[, 1:nc]
-            K$mean(K$logsumexp(z, axis = -1L) - K$sum(y*z, axis = -1L))
+            tf$reduce_mean(tf$reduce_logsumexp(z, axis = -1L) - tf$reduce_sum(y*z, axis = -1L))
           }
           grad_input   = layer_input(shape = nc, name = 'gradient')
           output_layer = sequential %>% layer_dense(name = 'output', units = nc, activation = 'linear')
@@ -1210,11 +1212,11 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
           objects$model <<- keras_model(inputs = list(grad_input, input_layer), outputs = output_layer)
         } else {
           config$loss <<- function(y_true, y_pred){
-            K <- backend()
-            x <- y_pred[,1]
-            g <- y_pred[,2]
+            # logistic loss of the network's logit plus the gradient transformer's logit (softplus(-z) = log(1 + exp(-z)), stable)
+            tf <- tensorflow::tf
+            z <- y_pred[,1] + y_pred[,2]
             y <- y_true[,1]
-            K$mean(y*K$log(1.0 + K$exp(- x - g)) + (1.0 - y)*K$log(1.0 + K$exp(x + g)))
+            tf$reduce_mean(y*tf$nn$softplus(- z) + (1.0 - y)*tf$nn$softplus(z))
           }
           grad_input   = layer_input(shape = 1, name = 'gradient')
           output_layer = sequential %>% layer_dense(name = 'output', units = 1, activation = 'linear')
@@ -1226,8 +1228,8 @@ CLS.KERAS.DNN = setRefClass('CLS.KERAS.DNN', contains = 'CLASSIFIER',
         optmzr = get(paste('optimizer', config$optimizer, sep = '_'), envir = asNamespace('keras'))(learning_rate = config$learning_rate)
         # categorical accuracy is meaningless for the (margins, gradient) output used with gradient transformers
         mtrcs  = chif(is.empty(gradient_transformers), list('categorical_accuracy'), list())
-        objects$model <<- objects$model %>%
-          compile(loss = config$loss, optimizer = optmzr, metrics = mtrcs)
+        # the method works with Keras 2 (tf_keras) and Keras 3 model objects
+        objects$model$compile(loss = config$loss, optimizer = optmzr, metrics = mtrcs)
       }
 
       if(inherits(X, 'WIDETABLE')){X = wt_as_matrix(X)}
